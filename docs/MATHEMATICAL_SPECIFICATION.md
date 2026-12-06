@@ -15,9 +15,19 @@ Given `package_quantity` $Q = \max(1, \text{pkg\_qty})$, leg side sign $s_i \in 
 - **Option legs** (`is_option != 0`): unsigned scale $u_i = \text{ratio}_i \cdot Q \cdot M_i$, signed weight $w_i = s_i u_i$. With corporate-action `cash_in_lieu` $c_i$ (`cash_in_lieu_per_unit` $= c_i / M_i$), the effective strike is:
   $$K_{\text{eff}, i} = \begin{cases} \max\left(0, K_i - \dfrac{c_i}{M_i}\right), & \text{PriceDomainMode::NonNegativeSpot} \\[6pt] K_i - \dfrac{c_i}{M_i}, & \text{PriceDomainMode::UnboundedSigned} \end{cases}$$
 - **Underlying legs** (`is_option == 0`): unsigned scale $u_i = |\text{units}_i| \cdot Q \cdot M_i$, signed weight $w_i = s_i u_i$.
-- **Total execution & clearing fees** (`StrategyPosition::total_fees`):
-  $$F_{\text{total}} = \left(\sum_{i \in \text{opt}} \text{ratio}_i \cdot Q\right) F_{\text{opt}} + \left(\sum_{j \in \text{und}} |\text{units}_j| \cdot Q\right) F_{\text{und}} + F_{\text{ticket}}$$
-  When both `option_legs` and `underlying_legs` are empty, $F_{\text{total}} = 0$.
+- **Total execution & clearing fees** (`StrategyPosition::total_fees`, governed by `FeeModel`):
+  $$\begin{aligned}
+  C_{\text{unit}} &= \left(\sum_{i \in \text{opt}} \text{ratio}_i \cdot Q\right) \max(0, F_{\text{opt}}) + \left(\sum_{j \in \text{und}} |\text{units}_j| \cdot Q\right) \max(0, F_{\text{und}}) \\
+  C_{\text{order}} &= N_{\text{orders}} \cdot \max(0, F_{\text{order}}) \\
+  F_{\text{total}} &= \begin{cases}
+  0, & \text{FeeModel::None} \\
+  C_{\text{unit}}, & \text{FeeModel::PerContract} \\
+  C_{\text{order}}, & \text{FeeModel::PerOrder} \\
+  C_{\text{unit}} + C_{\text{order}}, & \text{FeeModel::PerContractAndOrder}
+  \end{cases}
+  \end{aligned}$$
+  where $N_{\text{orders}} = \text{order\_count}$ models single-ticket Complex Order Book spreads ($N_{\text{orders}} = 1$), separately legged tickets ($N_{\text{orders}} = N_{\text{legs}}$), or round-trip open/close ticket counts. Non-finite or negative rates clamp to `0`, and when both `option_legs` and `underlying_legs` are empty, $F_{\text{total}} = 0$.
+  Deducting $F_{\text{total}}$ from both $y_0$ and $\text{CF}_{\text{net}}$ shifts the entire expiration and $T+n$ P&L curves downward by $F_{\text{total}}$ and automatically moves every analytical breakeven by $\Delta P / |m_{\text{seg}}|$ (inward for net-credit spreads, outward for net-debit positions).
 
 ### 1.2 Unified Affine Baseline $(y_0, m_0)$ and Unified $+\,w_i$ Kink Representation
 

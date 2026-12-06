@@ -18,10 +18,14 @@ export type FillPolicy =
   | { mode: 'spreadFraction'; fraction: number }
   | { mode: 'customEntry' };
 
+export type FeeModel = 'none' | 'perContract' | 'perOrder' | 'perContractAndOrder';
+
 export interface FeeSchedule {
+  model: FeeModel;
   perOptionContract: number;
   perShareOrFuture: number;
-  flatTicketFee: number;
+  perOrderFee: number;
+  orderCount: number;
 }
 
 export interface RatePoint {

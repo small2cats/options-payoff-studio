@@ -21,7 +21,7 @@ pub use interop::{InteropGreeksV1, InteropLegV1, InteropPayloadV1, export_intero
 pub use margin::{MarginShockPoint, MarginSummary, compute_margin};
 pub use models::{
     BreakevenEvent, CompactLeg, CurveVertex, DayCountConvention, DiscreteDividend, ExerciseStyle,
-    Extremum, FeeSchedule, FillPolicy, KinkNode, MarginMode, OptionLegSpec, OptionRight,
+    Extremum, FeeModel, FeeSchedule, FillPolicy, KinkNode, MarginMode, OptionLegSpec, OptionRight,
     PayoffError, PayoffExtrema, PayoffScratch, PriceDomainMode, RatePoint, Side, StrategyPosition,
     SweepSummary, TailSlopes, UnderlyingClass, UnderlyingKind, UnderlyingLegSpec,
 };
@@ -695,12 +695,102 @@ mod tests {
         pos.fees = FeeSchedule {
             per_option_contract: 0.65,
             per_share_or_future: 0.0,
-            flat_ticket_fee: 1.50,
+            per_order_fee: 1.50,
+            order_count: 1,
+            ..Default::default()
         };
         let sw = sweep_expiration_isolated(&pos);
         let expected_fees = 6.0 * 0.65 + 1.50;
         assert!((sw.total_fees - expected_fees).abs() < 1e-9);
         assert!((sw.net_cash_flow - (-600.0 * 4.30 - expected_fees)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_fee_models_per_contract_per_order_and_breakeven_shift() {
+        let mut pos = StrategyPosition {
+            symbol: "SPY".to_string(),
+            spot: 100.0,
+            fill_policy: FillPolicy::CustomEntry,
+            option_legs: vec![
+                leg(OptionRight::Put, Side::Long, 90.0, 0.30, 1, 0.1),
+                leg(OptionRight::Put, Side::Short, 95.0, 0.80, 1, 0.1),
+                leg(OptionRight::Call, Side::Short, 105.0, 0.90, 1, 0.1),
+                leg(OptionRight::Call, Side::Long, 110.0, 0.35, 1, 0.1),
+            ],
+            ..Default::default()
+        };
+
+        // 1. None disables fees without losing configured rates
+        pos.fees = FeeSchedule {
+            model: FeeModel::None,
+            per_option_contract: 0.42,
+            per_share_or_future: 0.005,
+            per_order_fee: 4.95,
+            order_count: 4,
+        };
+        let sw_none = sweep_expiration_isolated(&pos);
+        assert_eq!(sw_none.total_fees, 0.0);
+        assert!((sw_none.net_cash_flow - 105.0).abs() < 1e-9);
+        assert_eq!(
+            sw_none.breakevens,
+            vec![
+                BreakevenEvent::Point { spot: 93.95 },
+                BreakevenEvent::Point { spot: 106.05 },
+            ]
+        );
+
+        // 2. PerContract ignores per_order_fee & order_count; tests uneven ratios + package qty
+        pos.fees.model = FeeModel::PerContract;
+        pos.option_legs[1].ratio = 2; // 5 contracts total * pkg 2 = 10 contracts
+        pos.package_quantity = 2;
+        let sw_pc = sweep_expiration_isolated(&pos);
+        assert!((sw_pc.total_fees - 10.0 * 0.42).abs() < 1e-9);
+        pos.option_legs[1].ratio = 1;
+        pos.package_quantity = 1;
+
+        // 3. PerOrder scales strictly by order_count (1 COB vs 4 legged vs 8 round-trip)
+        pos.fees.model = FeeModel::PerOrder;
+        pos.fees.order_count = 1;
+        let sw_1_ord = sweep_expiration_isolated(&pos);
+        assert!((sw_1_ord.total_fees - 4.95).abs() < 1e-9);
+
+        pos.fees.order_count = 4;
+        let sw_4_ord = sweep_expiration_isolated(&pos);
+        assert!((sw_4_ord.total_fees - 19.80).abs() < 1e-9);
+        assert!((sw_4_ord.net_cash_flow - (105.0 - 19.80)).abs() < 1e-9);
+        // Net credit drops from $105.00 to $85.20 ($0.852/share), shifting BEs inward from 93.95/106.05 -> 94.148/105.852
+        match (&sw_4_ord.breakevens[0], &sw_4_ord.breakevens[1]) {
+            (BreakevenEvent::Point { spot: lo }, BreakevenEvent::Point { spot: hi }) => {
+                assert!((*lo - 94.148).abs() < 1e-6);
+                assert!((*hi - 105.852).abs() < 1e-6);
+            }
+            other => panic!("Unexpected breakevens: {other:?}"),
+        }
+
+        pos.fees.order_count = 8;
+        let sw_8_ord = sweep_expiration_isolated(&pos);
+        assert!((sw_8_ord.total_fees - 39.60).abs() < 1e-9);
+
+        // 4. PerContractAndOrder combines both components cleanly
+        pos.fees.model = FeeModel::PerContractAndOrder;
+        pos.fees.order_count = 2;
+        let sw_both = sweep_expiration_isolated(&pos);
+        let expected_both = 4.0 * 0.42 + 2.0 * 4.95;
+        assert!((sw_both.total_fees - expected_both).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_fee_schedule_legacy_flat_ticket_json_compat() {
+        let json_legacy = r#"{"perOptionContract": 0.65, "flatTicketFee": 1.50}"#;
+        let sched: FeeSchedule = serde_json::from_str(json_legacy).expect("legacy FeeSchedule JSON parses");
+        assert_eq!(sched.model, FeeModel::PerContractAndOrder);
+        assert_eq!(sched.order_count, 1);
+        assert!((sched.per_option_contract - 0.65).abs() < 1e-9);
+        assert!((sched.per_order_fee - 1.50).abs() < 1e-9);
+
+        let mut pos = base_pos(vec![leg(OptionRight::Call, Side::Long, 100.0, 2.0, 2, 0.1)]);
+        pos.fees = sched;
+        assert!((pos.total_fees() - (2.0 * 0.65 + 1.50)).abs() < 1e-9);
     }
 
     #[test]

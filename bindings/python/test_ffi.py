@@ -72,6 +72,45 @@ def test_iron_condor() -> None:
     assert len(geom.breakeven_markers) == 2
 
 
+def test_fee_schedule_per_contract_and_per_order() -> None:
+    legs = [
+        ps.PayoffCompactLegC.option(ps.OptionRight.PUT, ps.PositionSide.LONG, 90.0, 0.30, 100.0),
+        ps.PayoffCompactLegC.option(ps.OptionRight.PUT, ps.PositionSide.SHORT, 95.0, 0.80, 100.0),
+        ps.PayoffCompactLegC.option(ps.OptionRight.CALL, ps.PositionSide.SHORT, 105.0, 0.90, 100.0),
+        ps.PayoffCompactLegC.option(ps.OptionRight.CALL, ps.PositionSide.LONG, 110.0, 0.35, 100.0),
+    ]
+    per_contract = ps.FeeSchedule(
+        model=ps.FeeModel.PER_CONTRACT,
+        per_option_contract=0.50,
+        per_order_fee=4.95,
+        order_count=4,
+    )
+    fees_pc = per_contract.total_fees_for_legs(legs)
+    assert math.isclose(fees_pc, 2.00, rel_tol=1e-9, abs_tol=1e-9)
+
+    per_order = ps.FeeSchedule(
+        model=ps.FeeModel.PER_ORDER,
+        per_option_contract=0.50,
+        per_order_fee=4.95,
+        order_count=4,
+    )
+    fees_po = per_order.total_fees_for_legs(legs)
+    assert math.isclose(fees_po, 19.80, rel_tol=1e-9, abs_tol=1e-9)
+
+    with ps.PayoffEngine() as eng:
+        s_pc = eng.sweep_expiration(legs, total_fees=fees_pc)
+        assert math.isclose(s_pc.net_cash_flow, 103.00, rel_tol=1e-9, abs_tol=1e-9)
+
+        s_po = eng.sweep_expiration(legs, total_fees=fees_po)
+        assert math.isclose(s_po.net_cash_flow, 85.20, rel_tol=1e-9, abs_tol=1e-9)
+        assert math.isclose(s_po.max_profit, 85.20, rel_tol=1e-9, abs_tol=1e-9)
+        assert math.isclose(s_po.max_loss, -414.80, rel_tol=1e-9, abs_tol=1e-9)
+        bes = s_po.breakeven_list
+        assert len(bes) == 2
+        assert math.isclose(bes[0], 94.148, rel_tol=1e-6, abs_tol=1e-6)
+        assert math.isclose(bes[1], 105.852, rel_tol=1e-6, abs_tol=1e-6)
+
+
 def test_box_spread_financing() -> None:
     # Long 100/110 Box Spread for $9.78 debit (T = 0.25y -> ~8.9% implied continuous rate)
     legs = [
@@ -182,6 +221,7 @@ def main() -> int:
     tests = [
         test_struct_sizes,
         test_iron_condor,
+        test_fee_schedule_per_contract_and_per_order,
         test_box_spread_financing,
         test_venue_routing_16_and_100_legs,
         test_entitlement_enforcement,
