@@ -1,0 +1,13 @@
+[package]
+name = "payoff-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "CLI analyzer, strategy composer, venue compliance validator, interop converter, and SVG payoff exporter"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+payoff-core = { path = "../payoff-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }

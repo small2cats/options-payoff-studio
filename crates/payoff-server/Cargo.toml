@@ -1,0 +1,20 @@
+[package]
+name = "payoff-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Axum OpenAPI 3.1 REST and live WebSocket derivatives payoff, margin, and OMS geometry server"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+clap = { version = "4.5", features = ["derive"] }
+futures-util = "0.3"
+payoff-core = { path = "../payoff-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { version = "1.43", features = ["full"] }
+tower-http = { version = "0.6", features = ["cors"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,12 @@
+[package]
+name = "payoff-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Reproducible latency, throughput, and zero-allocation CountingAllocator benchmarks for payoff-core"
+
+[dependencies]
+payoff-core = { path = "../payoff-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
