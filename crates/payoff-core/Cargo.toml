@@ -1,0 +1,12 @@
+[package]
+name = "payoff-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Zero-allocation O(K log K) sweep-line N-leg derivatives payoff, multi-expiry T+n valuation, Reg-T/Portfolio Margin, and exchange venue routing kernel"
+
+[dependencies]
+libm = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
