@@ -905,7 +905,7 @@ export const OmsEmbedDemoView: React.FC<{
 
   return (
     <div className="space-y-4">
-      {/* Simulated Sterling-Inspired OMS Options Chain Header Window */}
+      {/* Simulated Desktop OMS Options Chain Header Window */}
       <div className="rounded-xl border border-cyan-500/30 bg-[#0A0F1C] p-4 shadow-[0_0_24px_rgba(6,182,212,0.08)]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#1C263B] pb-2.5">
           <div className="flex items-center gap-2">

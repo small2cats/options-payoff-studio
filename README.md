@@ -17,16 +17,14 @@
 
 ## Why This Exists
 
-In institutional trading platforms like **Sterling Trader Pro**, options chain windows frequently render **hardcoded static PNG icons** for strategy payoff thumbnails—meaning traders cannot see true profit/loss polygons, exact breakevens, skewed ratios, bid/ask slippage, multi-expiration time decay, or what-if leg adjustments inside the execution workflow.
+This started from an annoyance while trading options: plenty of desktop execution platforms still show **hardcoded static PNG thumbnails** for strategy payoffs right inside the options chain window. The moment you widen a strike, trade an uneven ratio, cross a wide bid/ask spread, hold a corporate-action-adjusted deliverable, or put together a multi-expiry or multi-leg spread, that canned image tells you nothing about your actual payoff, breakevens, or time decay.
 
-**Options Payoff Studio** replaces static strategy icons with a deterministic, zero-allocation **$O(K \log K)$ sweep-line engine** (`payoff-core`) that compiles cleanly into **native C/C++/.NET/Python FFI**, **WebAssembly**, a **chromeless OMS chain-header widget**, a **CLI SVG/JSON pipe**, and an **Axum REST/WebSocket microservice**. Whether pricing a simple 2-leg straddle (**47 ns**, `0 B` heap), a 16-leg Cboe electronic COB spread (**199 ns**, `0 B` heap), a 100-leg Cboe PAR / BOX QOO floor strip (**1.74 µs**, `0 B` heap), or a 1,000-leg institutional book (**17.30 µs**, `0 B` heap), every surface shares identical IEEE-754 arithmetic.
-
-Designed from the perspective of a **Product Owner (Institutional Trading Platforms & AI-Augmented Delivery)**, every capability can be consumed **à la carte in isolation** or **governed by institutional RBAC seat entitlements** (`schemas/platform-entitlements.v1.json`) in seamless tandem with **[options-greeks-engine](https://github.com/small2cats/options-greeks-engine)**:
+**Options Payoff Studio** replaces those static thumbnails with a deterministic, zero-allocation **$O(K \log K)$ sweep-line engine** (`payoff-core`) that compiles cleanly into **native C/C++/.NET/Python FFI**, **WebAssembly**, a **chromeless OMS chain-header widget** (`?widget=payoff-chart&embed=1`), a **CLI SVG/JSON pipe**, and an **Axum REST/WebSocket microservice**. Whether you are pricing a 2-leg straddle (**47 ns**, `0 B` heap), a 16-leg Cboe electronic COB spread (**199 ns**, `0 B` heap), a 100-leg floor strip (**1.74 µs**, `0 B` heap), or a 1,000-leg book (**17.30 µs**, `0 B` heap), every surface runs the exact same arithmetic:
 
 - **No multi-leg or multi-expiry refusals**: Evaluates `1` to `1,000+` legs across Options (Call/Put, European BSM + American Bjerksund-Stensland 2002), Equities, and Futures (`UnderlyingKind::Future` zero upfront cash flow, plus `PriceDomainMode::UnboundedSigned` negative-spot crude/rates support), corporate-action adjusted deliverables (`133x` + `cash_in_lieu`), and smooth front-expiry theoretical curves for Calendars, Diagonals, Double Diagonals, and Jelly Rolls.
-- **Exact analytical breakevens & dual-tail extrema**: Eliminates fixed-probe cutoff bugs by solving semi-infinite rays $[K_{\max}, +\infty)$ analytically and coalescing contiguous flat zero-P&L ranges (`BreakevenEvent::Range`).
-- **À la carte feature isolation & RBAC seat permissions**: Embed only pre-tessellated chart polygons (`?widget=payoff-chart&embed=1` or C ABI `payoff_compute_chart_geometry`), isolated Reg-T/TIMS margin (`POST /api/v1/margin`), or isolated exchange venue routing (`POST /api/v1/venue-check`), enforcing `dma_basic` (4L), `electronic_cob` (16L), `floor_institutional` (1,000L), or `custom` bitmasks inside Rust, FFI, WASM, HTTP (`403 Forbidden`), and UI.
-- **Native tandem synergy with `options-greeks-engine`**: Shares [schemas/payoff-studio-interop.v1.json](schemas/payoff-studio-interop.v1.json) and [schemas/platform-entitlements.v1.json](schemas/platform-entitlements.v1.json) for 1-click cross-app strategy handoff via `BroadcastChannel`, REST (`:8787` / `:8788`), and JSON import/export.
+- **Exact analytical breakevens & dual-tail extrema**: Solves semi-infinite rays $[K_{\max}, +\infty)$ analytically and coalesces contiguous flat zero-P&L ranges (`BreakevenEvent::Range`) instead of trusting fixed spot probes.
+- **Use one piece or gate by seat permissions**: Embed only pre-tessellated chart polygons (`?widget=payoff-chart&embed=1` or C ABI `payoff_compute_chart_geometry`), isolated Reg-T/TIMS margin (`POST /api/v1/margin`), or isolated exchange venue checks (`POST /api/v1/venue-check`), enforcing `dma_basic` (4L), `electronic_cob` (16L), `floor_institutional` (1,000L), or `custom` bitmasks across Rust, FFI, WASM, HTTP (`403 Forbidden`), and UI.
+- **Works side-by-side with `options-greeks-engine`**: Shares [schemas/payoff-studio-interop.v1.json](schemas/payoff-studio-interop.v1.json) and [schemas/platform-entitlements.v1.json](schemas/platform-entitlements.v1.json) for 1-click strategy handoff over `BroadcastChannel`, REST (`:8787` / `:8788`), and JSON import/export.
 
 ---
 
@@ -42,7 +40,7 @@ flowchart LR
     CORE --> SRV["payoff-server (Axum REST :8788 + WebSocket)"]
 
     FFI --> CPP["C / C++ OMS Win32 / Direct2D Chain Headers"]
-    FFI --> CSHARP["C# .NET 8 WPF / Sterling Hosts (LibraryImport + Span)"]
+    FFI --> CSHARP["C# .NET 8 WPF / WinForms OMS Hosts (LibraryImport + Span)"]
     FFI --> PY["Python ctypes Quantitative Validation"]
 
     WASM --> TERM["React 19 + Vite Workstation (5 Views)"]
@@ -68,7 +66,7 @@ flowchart LR
 
 <div align="center">
 
-| Sterling-Inspired OMS Chain-Header Embed & RBAC Sandbox |
+| Docked OMS Chain-Header Embed & RBAC Sandbox |
 | :---: |
 | ![OMS Chain Header Embed](docs/screenshots/05_oms_chain_header_embed.png) |
 | *Live chromeless `?widget=payoff-chart&embed=1` banner docked inside an interactive Options Chain ladder alongside the 16-bit RBAC Seat Sandbox and C/C#/Web code generator.* |
@@ -157,5 +155,5 @@ python3 bindings/python/test_ffi.py
 
 ## Author & License
 
-- **Author**: **Umer Farooq Baig** — Product Owner (Institutional Trading Platforms & AI-Augmented Delivery) · [GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb)
+- **Author**: **Umer Farooq Baig** · [GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb)
 - **License**: Licensed under the **GNU General Public License v3.0 (`GPL-3.0-or-later`)**. See [LICENSE](LICENSE) and [Cargo.toml](Cargo.toml).

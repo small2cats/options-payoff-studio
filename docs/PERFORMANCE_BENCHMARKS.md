@@ -1,6 +1,6 @@
 # Performance Benchmarks & Kernel Optimization Notes — Options Payoff Studio
 
-**Author**: Umer Farooq Baig — Product Owner (Institutional Trading Platforms & AI-Augmented Delivery) ([GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb))
+**Author**: Umer Farooq Baig ([GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb))
 
 ---
 

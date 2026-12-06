@@ -168,7 +168,7 @@ int32_t payoff_sweep_expiration(
     PayoffSummaryC* out_summary
 );
 
-/* Isolated Feature 2: Pre-tessellated 2D chart polygons, polyline & markers for Sterling/Win32/WPF OMS headers. */
+/* Isolated Feature 2: Pre-tessellated 2D chart polygons, polyline & markers for Win32/WPF desktop OMS headers. */
 int32_t payoff_compute_chart_geometry(
     const PayoffCompactLegC* legs,
     size_t leg_count,

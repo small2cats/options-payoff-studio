@@ -1,12 +1,12 @@
 # Business & Product Specification — Options Payoff Studio
 
-**Author**: Umer Farooq Baig — Product Owner (Institutional Trading Platforms & AI-Augmented Delivery) ([GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb))
+**Author**: Umer Farooq Baig ([GitHub](https://github.com/small2cats) · [LinkedIn](https://www.linkedin.com/in/ufb))
 
 ---
 
-## 1. Origin & Executive Thesis
+## 1. Origin & Problem Statement
 
-**Options Payoff Studio** was conceived after encountering static, hardcoded PNG strategy thumbnails inside Sterling Trader Pro's Options Chain window. Static bitmaps break down the moment an institutional trader modifies leg ratios, crosses the bid/ask spread, routes a corporate-action-adjusted deliverable, stages a multi-expiration calendar/diagonal, or stages a 20+ leg dispersion package for floor execution.
+**Options Payoff Studio** started from a practical frustration: many desktop options trading platforms still display static, hardcoded PNG thumbnails in their options chain windows instead of plotting the actual trade. Static icons stop being useful the moment a trader changes strike widths, trades an uneven leg ratio, crosses the bid/ask spread, holds a corporate-action-adjusted deliverable, builds a multi-expiration calendar/diagonal, or stages a 20+ leg floor package.
 
 Options Payoff Studio replaces static strategy icons with a **deterministic, sub-microsecond, zero-allocation Rust multi-leg payoff, risk, margin, and exchange-routing engine** running natively at the edge (in-process C/C#/Python FFI, browser WebAssembly, CLI, or an Axum REST/WebSocket microservice). Every OMS header, execution blotter, and institutional workstation renders exact piecewise-linear expiration geometry, pre-expiry $T+0$ / $T+n$ theoretical curves, Reg-T and TIMS Portfolio Margin requirements, analytical risk metrics, and exchange eligibility in real time from a single verified kernel (`payoff-core`).
 

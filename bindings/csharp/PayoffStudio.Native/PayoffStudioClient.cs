@@ -134,7 +134,7 @@ public sealed class PayoffEngineHandle : SafeHandle
 }
 
 /// <summary>
-/// High-level, zero-copy .NET 8 wrapper over <c>libpayoff_ffi</c> for Sterling/WPF OMS integration.
+/// High-level, zero-copy .NET 8 wrapper over <c>libpayoff_ffi</c> for WPF / WinForms desktop OMS integration.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -146,7 +146,7 @@ public sealed class PayoffEngineHandle : SafeHandle
 ///     legs, in cfg, in viewport, in policy,
 ///     polyline, profitVerts, profitPolyLens, lossVerts, lossPolyLens, beMarkers, out var stats);
 ///
-/// // 2. Inside OnRender(DrawingContext dc) in WPF / Sterling OMS:
+/// // 2. Inside OnRender(DrawingContext dc) in a WPF desktop OMS:
 /// static void DrawShadedPolygons(
 ///     DrawingContext dc, Brush fill,
 ///     ReadOnlySpan&lt;PayoffPoint2DC&gt; verts, ReadOnlySpan&lt;uint&gt; polyLens, int polyCount)
