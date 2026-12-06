@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { defaultViewportFor, PayoffChartCanvas } from './components/PayoffCanvas';
 import {
+  FeeScheduleControl,
   InteropBridgeView,
   MarginAndAlertsWidget,
   MetricMini,
@@ -23,12 +24,15 @@ import {
   ScenarioMatrixWidget,
   TIER_OPTIONS,
   VenueRoutingWidget,
+  formatBreakevenSpot,
   formatExtremum,
   formatMoney,
 } from './components/WidgetViews';
 import { PAYOFF_CAP, hasCap, presetPolicy } from './entitlements';
 import type {
   EntitlementPolicy,
+  FeeModel,
+  FeeSchedule,
   FillPolicy,
   MarketChainSnapshot,
   SeatTier,
@@ -92,6 +96,37 @@ const QUICK_PRESETS = [
   { id: 'Floor99LegVolStrip', short: '100L Floor' },
 ];
 
+function defaultFeeSchedule(): FeeSchedule {
+  return {
+    model: 'none',
+    perOptionContract: 0.65,
+    perShareOrFuture: 0.005,
+    perOrderFee: 1.0,
+    orderCount: 1,
+  };
+}
+
+function normalizeFeeSchedule(
+  raw: (Partial<FeeSchedule> & { flatTicketFee?: number }) | null | undefined,
+  fallback: FeeSchedule = defaultFeeSchedule(),
+): FeeSchedule {
+  if (!raw) return fallback;
+  const validModels: FeeModel[] = ['none', 'perContract', 'perOrder', 'perContractAndOrder'];
+  const model = raw.model && validModels.includes(raw.model) ? raw.model : fallback.model;
+  const num = (v: unknown, def: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, v) : def;
+  return {
+    model,
+    perOptionContract: num(raw.perOptionContract, fallback.perOptionContract),
+    perShareOrFuture: num(raw.perShareOrFuture, fallback.perShareOrFuture),
+    perOrderFee: num(raw.perOrderFee ?? raw.flatTicketFee, fallback.perOrderFee),
+    orderCount:
+      typeof raw.orderCount === 'number' && Number.isFinite(raw.orderCount)
+        ? Math.max(0, Math.round(raw.orderCount))
+        : fallback.orderCount,
+  };
+}
+
 function parseQueryParams(): {
   view: ViewId;
   widget: WidgetId | null;
@@ -99,6 +134,7 @@ function parseQueryParams(): {
   tier: SeatTier;
   symbol: string;
   preset: string;
+  fees: FeeSchedule;
 } {
   const qs = new URLSearchParams(window.location.search);
   const hash = window.location.hash.replace(/^#\/?/, '');
@@ -108,6 +144,22 @@ function parseQueryParams(): {
   const validWidgets: WidgetId[] = ['payoff-chart', 'blotter', 'margin', 'venue', 'matrix'];
   const tRaw = (qs.get('tier') || 'floor_institutional') as SeatTier;
   const validTiers: SeatTier[] = ['dma_basic', 'electronic_cob', 'floor_institutional'];
+  const fmRaw = qs.get('feeModel') as FeeModel | null;
+  const validFeeModels: FeeModel[] = ['none', 'perContract', 'perOrder', 'perContractAndOrder'];
+  const numParam = (key: string, def: number) => {
+    const raw = qs.get(key);
+    if (raw === null) return def;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, n) : def;
+  };
+  const baseFees = defaultFeeSchedule();
+  const fees: FeeSchedule = {
+    model: fmRaw && validFeeModels.includes(fmRaw) ? fmRaw : baseFees.model,
+    perOptionContract: numParam('feePerContract', baseFees.perOptionContract),
+    perShareOrFuture: numParam('feePerUnit', baseFees.perShareOrFuture),
+    perOrderFee: numParam('feePerOrder', baseFees.perOrderFee),
+    orderCount: Math.round(numParam('orders', baseFees.orderCount)),
+  };
   return {
     view: validViews.includes(vRaw) ? vRaw : 'studio',
     widget: wRaw && validWidgets.includes(wRaw) ? wRaw : null,
@@ -115,6 +167,7 @@ function parseQueryParams(): {
     tier: validTiers.includes(tRaw) ? tRaw : 'floor_institutional',
     symbol: qs.get('symbol') || 'SPY',
     preset: qs.get('preset') || 'IronCondor',
+    fees,
   };
 }
 
@@ -134,20 +187,23 @@ export function App() {
   const [showHorizon, setShowHorizon] = useState(true);
   const [showDensity, setShowDensity] = useState(true);
   const [showComparison, setShowComparison] = useState(true);
-  const [withFees, setWithFees] = useState(false);
+  const [feeSchedule, setFeeSchedule] = useState<FeeSchedule>(() => initial.fees);
   const [lastChannelMsg, setLastChannelMsg] = useState<string | null>(null);
   const [broadcastFlash, setBroadcastFlash] = useState(false);
   const [policyWarning, setPolicyWarning] = useState<string | null>(null);
 
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const feeScheduleRef = useRef<FeeSchedule>(feeSchedule);
+  feeScheduleRef.current = feeSchedule;
 
   useEffect(() => {
     ensurePayoffWasm().then(() => {
       setChain(loadDemoChain(initial.symbol));
-      setPosition(composePresetWasm(initial.symbol, initial.preset, undefined, 0));
+      const initialPos = composePresetWasm(initial.symbol, initial.preset, undefined, 0);
+      setPosition({ ...initialPos, fees: initial.fees });
       setWasmReady(true);
     });
-  }, [initial.symbol, initial.preset]);
+  }, [initial.symbol, initial.preset, initial.fees]);
 
   // Listen for Tandem BroadcastChannel + OMS Window postMessage events
   useEffect(() => {
@@ -161,14 +217,19 @@ export function App() {
       if (msg.type === 'greeks-to-payoff' && msg.payload) {
         try {
           const next = importGreeksInteropWasm(JSON.stringify(msg.payload));
-          setPosition(next);
+          setPosition({ ...next, fees: feeScheduleRef.current });
           setSymbol(next.symbol);
           setLastChannelMsg(`Received ${next.optionLegs.length} legs (${next.symbol}) from Options Greeks Engine`);
         } catch (err) {
           setLastChannelMsg(`Interop import rejected: ${String(err)}`);
         }
       } else if (msg.type === 'oms:set-position' && msg.position) {
-        setPosition(msg.position);
+        const normalizedFees = normalizeFeeSchedule(
+          msg.position.fees as Partial<FeeSchedule> & { flatTicketFee?: number },
+          feeScheduleRef.current,
+        );
+        setFeeSchedule(normalizedFees);
+        setPosition({ ...msg.position, fees: normalizedFees });
         setSymbol(msg.position.symbol || 'CUSTOM');
       } else if (msg.type === 'oms:set-entitlements' && msg.policy) {
         setPolicy(msg.policy);
@@ -204,14 +265,15 @@ export function App() {
       setChain(nextChain);
       try {
         const nextPos = composePresetWasm(sym, presetName, undefined, 0);
-        setPosition(nextPos);
+        setPosition({ ...nextPos, fees: feeSchedule });
         setComparisonPos(null);
       } catch {
-        setPosition(composePresetWasm(sym, 'IronCondor', undefined, 0));
+        const fallbackPos = composePresetWasm(sym, 'IronCondor', undefined, 0);
+        setPosition({ ...fallbackPos, fees: feeSchedule });
         setPresetName('IronCondor');
       }
     },
-    [policy, presetName],
+    [policy, presetName, feeSchedule],
   );
 
   const selectPreset = useCallback(
@@ -239,13 +301,21 @@ export function App() {
       setPresetName(pName);
       setPosition({
         ...nextPos,
-        fees: withFees
-          ? { perOptionContract: 0.65, perShareOrFuture: 0.005, flatTicketFee: 1.0 }
-          : { perOptionContract: 0, perShareOrFuture: 0, flatTicketFee: 0 },
+        fees: feeSchedule,
       });
     },
-    [symbol, policy, withFees],
+    [symbol, policy, feeSchedule],
   );
+
+  const updateFeeSchedule = useCallback((nextFees: FeeSchedule) => {
+    setFeeSchedule(nextFees);
+    setPosition((prev) => (prev ? { ...prev, fees: nextFees } : prev));
+  }, []);
+
+  const updatePosition = useCallback((next: StrategyPosition) => {
+    setFeeSchedule(next.fees);
+    setPosition(next);
+  }, []);
 
   const { report, evalMs, evalError } = useMemo<{
     report: StrategyAnalysisReport | null;
@@ -330,7 +400,9 @@ export function App() {
             position={position}
             policy={policy}
             venueReport={report?.venueReport ?? null}
-            onChangePosition={setPosition}
+            totalFees={report?.totalFees ?? 0}
+            showFeeSchedule={true}
+            onChangePosition={updatePosition}
           />
         )}
         {widget === 'margin' && (
@@ -404,7 +476,7 @@ export function App() {
               <div className="flex items-center gap-2 text-sm font-bold tracking-tight text-slate-100">
                 Options Payoff Studio
                 <span className="mono rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-normal text-cyan-300">
-                  v1.0.0
+                  v1.1.0
                 </span>
               </div>
               <div className="text-[11px] text-slate-400">
@@ -626,24 +698,13 @@ export function App() {
                     />
                   </label>
 
-                  <label className="flex items-center gap-1 text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={withFees}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setWithFees(checked);
-                        setPosition({
-                          ...position,
-                          fees: checked
-                            ? { perOptionContract: 0.65, perShareOrFuture: 0.005, flatTicketFee: 1.0 }
-                            : { perOptionContract: 0, perShareOrFuture: 0, flatTicketFee: 0 },
-                        });
-                      }}
-                      className="accent-cyan-400"
-                    />
-                    Fees ($0.65/ct)
-                  </label>
+                  <FeeScheduleControl
+                    fees={position.fees}
+                    totalLegCount={position.optionLegs.length + position.underlyingLegs.length}
+                    hasUnderlyingLegs={position.underlyingLegs.length > 0}
+                    totalFees={report?.totalFees ?? 0}
+                    onChange={updateFeeSchedule}
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -737,6 +798,11 @@ export function App() {
               <MetricMini
                 label="Net Cash Flow"
                 value={formatMoney(report?.netCashFlow)}
+                subValue={
+                  (report?.totalFees ?? 0) > 0
+                    ? `Incl. ${formatMoney(report?.totalFees, 2)} fees`
+                    : undefined
+                }
                 accent={(report?.netCashFlow ?? 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}
               />
               <MetricMini
@@ -757,11 +823,11 @@ export function App() {
                 label="Breakeven(s)"
                 value={
                   report?.frontExpiryAnalysis
-                    ? report.frontExpiryAnalysis.breakevens.map((b) => b.toFixed(2)).join(' / ') || '--'
+                    ? report.frontExpiryAnalysis.breakevens.map(formatBreakevenSpot).join(' / ') || '--'
                     : (report?.breakevens ?? [])
                         .map((b) =>
                           b.kind === 'point'
-                            ? b.spot.toFixed(2)
+                            ? formatBreakevenSpot(b.spot)
                             : `${b.start.toFixed(1)}..${b.end.toFixed(1)}`,
                         )
                         .slice(0, 3)
@@ -883,7 +949,7 @@ export function App() {
             policy={policy}
             lastChannelMsg={lastChannelMsg}
             onImportPosition={(next) => {
-              setPosition(next);
+              setPosition({ ...next, fees: feeSchedule });
               setSymbol(next.symbol);
             }}
             onBroadcastToGreeks={broadcastToGreeksEngine}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   Download,
   Lock,
   Plus,
+  Receipt,
   RefreshCw,
   Scale,
   Send,
@@ -21,6 +22,8 @@ import { CAPABILITY_LABELS, PAYOFF_CAP, hasCap } from '../entitlements';
 import type {
   EntitlementPolicy,
   Extremum,
+  FeeModel,
+  FeeSchedule,
   MarginSummary,
   MarketChainSnapshot,
   MatrixAxisMode,
@@ -44,20 +47,210 @@ import {
 } from '../wasmClient';
 import { BenchScaleCanvas, MarginShockCanvas, PayoffChartCanvas } from './PayoffCanvas';
 
-export function formatMoney(v: number | null | undefined, digits = 0): string {
+export function formatMoney(v: number | null | undefined, digits?: number): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '--';
+  const resolvedDigits = digits ?? (Math.abs(v - Math.round(v)) >= 0.005 ? 2 : 0);
   const sign = v < 0 ? '-' : '';
   return `${sign}$${Math.abs(v).toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: resolvedDigits,
+    maximumFractionDigits: resolvedDigits,
   })}`;
 }
 
 export function formatExtremum(e: Extremum | null | undefined): string {
   if (!e) return '--';
   if (e.kind === 'unlimited') return 'Unlimited';
-  return formatMoney(e.pnl, 0);
+  return formatMoney(e.pnl);
 }
+
+export function formatBreakevenSpot(spot: number): string {
+  if (!Number.isFinite(spot)) return '--';
+  const hasSubCent = Math.abs(spot * 100 - Math.round(spot * 100)) >= 0.05;
+  return spot.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: hasSubCent ? 3 : 2,
+    useGrouping: false,
+  });
+}
+
+const DraftNumericInput: React.FC<{
+  ariaLabel: string;
+  value: number;
+  min?: number;
+  step?: number;
+  integer?: boolean;
+  onCommit: (next: number) => void;
+  className?: string;
+  title?: string;
+}> = ({ ariaLabel, value, min = 0, step = 0.05, integer = false, onCommit, className = '', title }) => {
+  const [draft, setDraft] = useState<string>(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+    }
+  }, [value, focused]);
+
+  const commitValue = (raw: string) => {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || raw.trim() === '') {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.max(min, integer ? Math.round(parsed) : parsed);
+    setDraft(String(clamped));
+    onCommit(clamped);
+  };
+
+  return (
+    <input
+      aria-label={ariaLabel}
+      title={title}
+      type="number"
+      min={min}
+      step={step}
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        commitValue(draft);
+      }}
+      onChange={(e) => {
+        const nextStr = e.target.value;
+        setDraft(nextStr);
+        const parsed = Number(nextStr);
+        if (nextStr.trim() !== '' && Number.isFinite(parsed) && parsed >= min) {
+          onCommit(integer ? Math.round(parsed) : parsed);
+        }
+      }}
+      className={className}
+    />
+  );
+};
+
+export const FeeScheduleControl: React.FC<{
+  fees: FeeSchedule;
+  totalLegCount: number;
+  hasUnderlyingLegs: boolean;
+  totalFees: number;
+  onChange: (next: FeeSchedule) => void;
+}> = ({ fees, totalLegCount, hasUnderlyingLegs, totalFees, onChange }) => {
+  const showContract = fees.model === 'perContract' || fees.model === 'perContractAndOrder';
+  const showOrder = fees.model === 'perOrder' || fees.model === 'perContractAndOrder';
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#24324D] bg-[#070A12] px-2 py-1 text-xs">
+      <div className="flex items-center gap-1">
+        <Receipt className="h-3.5 w-3.5 text-cyan-400" />
+        <select
+          aria-label="Fee Schedule"
+          value={fees.model}
+          onChange={(e) => onChange({ ...fees, model: e.target.value as FeeModel })}
+          className="bg-transparent text-xs font-medium text-slate-200 outline-none"
+        >
+          <option value="none" className="bg-[#0E1422]">
+            Fees: Off
+          </option>
+          <option value="perContract" className="bg-[#0E1422]">
+            Fees: Per Contract
+          </option>
+          <option value="perOrder" className="bg-[#0E1422]">
+            Fees: Per Order
+          </option>
+          <option value="perContractAndOrder" className="bg-[#0E1422]">
+            Fees: Contract + Order
+          </option>
+        </select>
+      </div>
+
+      {showContract && (
+        <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+          <span>$/ct</span>
+          <DraftNumericInput
+            ariaLabel="Fee per option contract"
+            title="Commission + clearing/ORF fee per option contract"
+            value={fees.perOptionContract}
+            min={0}
+            step={0.05}
+            onCommit={(perOptionContract) => onChange({ ...fees, perOptionContract })}
+            className="mono w-14 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
+          />
+        </label>
+      )}
+
+      {showContract && hasUnderlyingLegs && (
+        <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+          <span>$/unit</span>
+          <DraftNumericInput
+            ariaLabel="Fee per share or future"
+            title="Execution fee per share or futures contract"
+            value={fees.perShareOrFuture}
+            min={0}
+            step={0.005}
+            onCommit={(perShareOrFuture) => onChange({ ...fees, perShareOrFuture })}
+            className="mono w-16 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
+          />
+        </label>
+      )}
+
+      {showOrder && (
+        <>
+          <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+            <span>$/ord</span>
+            <DraftNumericInput
+              ariaLabel="Fee per order"
+              title="Flat ticket / order surcharge applied per order"
+              value={fees.perOrderFee}
+              min={0}
+              step={0.25}
+              onCommit={(perOrderFee) => onChange({ ...fees, perOrderFee })}
+              className="mono w-14 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-amber-300 outline-none focus:border-amber-500/60"
+            />
+          </label>
+          <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+            <span>Orders</span>
+            <DraftNumericInput
+              ariaLabel="Number of orders"
+              title="Separate tickets/orders (e.g. 1 atomic COB spread vs N legged tickets, or 2x round-trip)"
+              value={fees.orderCount}
+              min={0}
+              step={1}
+              integer={true}
+              onCommit={(orderCount) => onChange({ ...fees, orderCount })}
+              className="mono w-12 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-center text-amber-300 outline-none focus:border-amber-500/60"
+            />
+          </label>
+          {totalLegCount > 1 && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...fees,
+                  orderCount: fees.orderCount === totalLegCount ? 1 : totalLegCount,
+                })
+              }
+              title={
+                fees.orderCount === totalLegCount
+                  ? 'Reset to 1 atomic Complex Order Book (COB) ticket'
+                  : `Set Orders = ${totalLegCount} (one ticket per leg)`
+              }
+              className="mono rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-cyan-500/40 hover:text-cyan-300"
+            >
+              {fees.orderCount === totalLegCount ? '1 COB' : `=Legs (${totalLegCount})`}
+            </button>
+          )}
+        </>
+      )}
+
+      {fees.model !== 'none' && (
+        <span className="mono border-l border-[#1C263B] pl-2 text-[11px] font-semibold text-amber-300">
+          = {formatMoney(totalFees, 2)}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const LockedFeatureBanner: React.FC<{
   capability: string;
@@ -79,8 +272,10 @@ export const PayoffBlotterWidget: React.FC<{
   position: StrategyPosition;
   policy: EntitlementPolicy;
   venueReport: VenueRoutingReport | null;
+  totalFees?: number;
+  showFeeSchedule?: boolean;
   onChangePosition: (next: StrategyPosition) => void;
-}> = ({ position, policy, venueReport, onChangePosition }) => {
+}> = ({ position, policy, venueReport, totalFees = 0, showFeeSchedule = false, onChangePosition }) => {
   const totalLegs = position.optionLegs.length + position.underlyingLegs.length;
   const maxAllowed = Math.min(
     policy.maxLegs,
@@ -210,6 +405,18 @@ export const PayoffBlotterWidget: React.FC<{
           </button>
         </div>
       </div>
+
+      {showFeeSchedule && (
+        <div className="mb-3">
+          <FeeScheduleControl
+            fees={position.fees}
+            totalLegCount={totalLegs}
+            hasUnderlyingLegs={position.underlyingLegs.length > 0}
+            totalFees={totalFees}
+            onChange={(fees) => onChangePosition({ ...position, fees })}
+          />
+        </div>
+      )}
 
       {!canAddLeg && (
         <div className="mb-2 flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300">
@@ -1344,11 +1551,13 @@ export const InteropBridgeView: React.FC<{
 export const MetricMini: React.FC<{
   label: string;
   value: string;
+  subValue?: string;
   accent?: string;
-}> = ({ label, value, accent = 'text-slate-100' }) => (
+}> = ({ label, value, subValue, accent = 'text-slate-100' }) => (
   <div className="rounded-lg border border-[#1C263B] bg-[#070A12] px-3 py-2">
     <div className="text-[10px] tracking-wider text-slate-400 uppercase">{label}</div>
     <div className={`mono mt-0.5 text-sm font-semibold ${accent}`}>{value}</div>
+    {subValue && <div className="mono mt-0.5 text-[10px] text-slate-400">{subValue}</div>}
   </div>
 );
 

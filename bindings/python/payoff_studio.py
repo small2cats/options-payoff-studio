@@ -35,6 +35,8 @@ __all__ = [
     "DomainMode",
     "UnderlyingClass",
     "MarginMode",
+    "FeeModel",
+    "FeeSchedule",
     "PayoffFfiError",
     "PayoffCompactLegC",
     "PayoffEntitlementPolicyC",
@@ -141,6 +143,52 @@ class UnderlyingClass(IntEnum):
 class MarginMode(IntEnum):
     STRATEGY_BASED_REG_T = 0
     PORTFOLIO_MARGIN_TIMS = 1
+
+
+class FeeModel(IntEnum):
+    NONE = 0
+    PER_CONTRACT = 1
+    PER_ORDER = 2
+    PER_CONTRACT_AND_ORDER = 3
+
+
+@dataclass
+class FeeSchedule:
+    model: FeeModel = FeeModel.PER_CONTRACT_AND_ORDER
+    per_option_contract: float = 0.0
+    per_order_fee: float = 0.0
+    order_count: int = 1
+    per_share_or_future: float = 0.0
+
+    def total_fees(self, option_contracts: float = 0.0, underlying_units: float = 0.0) -> float:
+        contract_part = max(0.0, float(option_contracts)) * max(0.0, float(self.per_option_contract)) + max(
+            0.0, float(underlying_units)
+        ) * max(0.0, float(self.per_share_or_future))
+        order_part = max(0, int(self.order_count)) * max(0.0, float(self.per_order_fee))
+        if self.model == FeeModel.NONE:
+            return 0.0
+        if self.model == FeeModel.PER_CONTRACT:
+            return contract_part
+        if self.model == FeeModel.PER_ORDER:
+            return order_part
+        return contract_part + order_part
+
+    def total_fees_for_legs(
+        self,
+        legs: Sequence["PayoffCompactLegC"],
+        default_option_multiplier: float = 100.0,
+    ) -> float:
+        if not legs:
+            return 0.0
+        opt_contracts = 0.0
+        und_units = 0.0
+        mult = default_option_multiplier if default_option_multiplier > 0.0 else 100.0
+        for leg in legs:
+            if leg.is_option:
+                opt_contracts += abs(float(leg.scale)) / mult
+            else:
+                und_units += abs(float(leg.scale))
+        return self.total_fees(option_contracts=opt_contracts, underlying_units=und_units)
 
 
 class PayoffFfiError(RuntimeError):

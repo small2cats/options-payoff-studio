@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use payoff_core::entitlements::{SeatTier, payoff_cap};
 use payoff_core::geometry::ViewportRect;
-use payoff_core::models::{BreakevenEvent, Extremum, StrategyPosition};
+use payoff_core::models::{BreakevenEvent, Extremum, FeeModel, StrategyPosition};
 use payoff_core::presets::StrategyPreset;
 use payoff_core::{
     EntitlementPolicy, InteropPayloadV1, analyze_strategy, analyze_venue_isolated, compose_preset,
@@ -16,6 +16,14 @@ enum CliTier {
     DmaBasic,
     ElectronicCob,
     FloorInstitutional,
+}
+
+#[derive(Copy, Clone, ValueEnum)]
+enum CliFeeModel {
+    None,
+    PerContract,
+    PerOrder,
+    PerContractAndOrder,
 }
 
 #[derive(Parser)]
@@ -34,6 +42,21 @@ struct Cli {
     /// Optional comma-separated isolated capability allowlist (forces Custom tier)
     #[arg(long)]
     caps: Option<String>,
+    /// Override fee charging basis (`none`, `per-contract`, `per-order`, `per-contract-and-order`)
+    #[arg(long, value_enum)]
+    fee_model: Option<CliFeeModel>,
+    /// Override fee per option contract in dollars
+    #[arg(long)]
+    fee_per_contract: Option<f64>,
+    /// Override fee per equity share or futures contract in dollars
+    #[arg(long)]
+    fee_per_unit: Option<f64>,
+    /// Override flat execution/ticket fee per order in dollars
+    #[arg(long)]
+    fee_per_order: Option<f64>,
+    /// Override number of separate orders/tickets (`>= 1` typically)
+    #[arg(long)]
+    orders: Option<u32>,
     #[command(subcommand)]
     cmd: Command,
 }
@@ -119,15 +142,71 @@ fn build_policy(cli: &Cli) -> EntitlementPolicy {
     pol
 }
 
-fn read_position(path: &str) -> StrategyPosition {
+#[derive(Clone, Copy)]
+struct CliFeeOverrides {
+    fee_model: Option<CliFeeModel>,
+    fee_per_contract: Option<f64>,
+    fee_per_unit: Option<f64>,
+    fee_per_order: Option<f64>,
+    orders: Option<u32>,
+}
+
+impl Cli {
+    fn fee_overrides(&self) -> CliFeeOverrides {
+        CliFeeOverrides {
+            fee_model: self.fee_model,
+            fee_per_contract: self.fee_per_contract,
+            fee_per_unit: self.fee_per_unit,
+            fee_per_order: self.fee_per_order,
+            orders: self.orders,
+        }
+    }
+}
+
+fn apply_cli_fees(fees: CliFeeOverrides, pos: &mut StrategyPosition) {
+    if let Some(m) = fees.fee_model {
+        pos.fees.model = match m {
+            CliFeeModel::None => FeeModel::None,
+            CliFeeModel::PerContract => FeeModel::PerContract,
+            CliFeeModel::PerOrder => FeeModel::PerOrder,
+            CliFeeModel::PerContractAndOrder => FeeModel::PerContractAndOrder,
+        };
+    }
+    if let Some(v) = fees.fee_per_contract {
+        pos.fees.per_option_contract = v.max(0.0);
+    }
+    if let Some(v) = fees.fee_per_unit {
+        pos.fees.per_share_or_future = v.max(0.0);
+    }
+    if let Some(v) = fees.fee_per_order {
+        pos.fees.per_order_fee = v.max(0.0);
+    }
+    if let Some(n) = fees.orders {
+        pos.fees.order_count = n;
+    }
+}
+
+fn format_dollars(v: f64) -> String {
+    let sign = if v < 0.0 { "-" } else { "" };
+    let abs = v.abs();
+    if (abs - abs.round()).abs() >= 0.005 {
+        format!("{sign}${abs:.2}")
+    } else {
+        format!("{sign}${abs:.0}")
+    }
+}
+
+fn read_position(path: &str, fees: CliFeeOverrides) -> StrategyPosition {
     let raw = fs::read_to_string(path).unwrap_or_else(|e| {
         eprintln!("Failed to read {path}: {e}");
         process::exit(2);
     });
-    serde_json::from_str(&raw).unwrap_or_else(|e| {
+    let mut pos: StrategyPosition = serde_json::from_str(&raw).unwrap_or_else(|e| {
         eprintln!("Invalid StrategyPosition JSON in {path}: {e}");
         process::exit(2);
-    })
+    });
+    apply_cli_fees(fees, &mut pos);
+    pos
 }
 
 fn format_points(pts: &[payoff_core::Point2D]) -> String {
@@ -140,6 +219,7 @@ fn format_points(pts: &[payoff_core::Point2D]) -> String {
 fn main() {
     let cli = Cli::parse();
     let policy = build_policy(&cli);
+    let fees = cli.fee_overrides();
 
     let exit_err = |e: payoff_core::PayoffError| -> ! {
         eprintln!("Error: {e}");
@@ -158,11 +238,12 @@ fn main() {
                 eprintln!("Unknown preset '{preset}'");
                 process::exit(2);
             });
-            let pos = compose_preset(&chain, p, anchor_strike, expiry_idx).unwrap_or_else(|e| exit_err(e));
+            let mut pos = compose_preset(&chain, p, anchor_strike, expiry_idx).unwrap_or_else(|e| exit_err(e));
+            apply_cli_fees(fees, &mut pos);
             println!("{}", serde_json::to_string_pretty(&pos).unwrap());
         }
         Command::Sweep { input } => {
-            let pos = read_position(&input);
+            let pos = read_position(&input, fees);
             if let Err(e) = policy.validate_position(&pos).and_then(|_| policy.require(payoff_cap::EXPIRATION_SWEEP)) {
                 exit_err(e);
             }
@@ -170,23 +251,23 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&sw).unwrap());
         }
         Command::Margin { input } => {
-            let pos = read_position(&input);
+            let pos = read_position(&input, fees);
             let res = compute_margin_isolated(&pos, &policy).unwrap_or_else(|e| exit_err(e));
             println!("{}", serde_json::to_string_pretty(&res).unwrap());
         }
         Command::VenueCheck { input } => {
-            let pos = read_position(&input);
+            let pos = read_position(&input, fees);
             let res = analyze_venue_isolated(&pos, &policy).unwrap_or_else(|e| exit_err(e));
             println!("{}", serde_json::to_string_pretty(&res).unwrap());
         }
         Command::Probability { input } => {
-            let pos = read_position(&input);
+            let pos = read_position(&input, fees);
             let res = compute_risk_isolated(&pos, &policy).unwrap_or_else(|e| exit_err(e));
             println!("{}", serde_json::to_string_pretty(&res).unwrap());
         }
         Command::Analyze { input, comparison } => {
-            let pos = read_position(&input);
-            let comp = comparison.as_deref().map(read_position);
+            let pos = read_position(&input, fees);
+            let comp = comparison.as_deref().map(|p| read_position(p, fees));
             let rep = analyze_strategy(&pos, comp.as_ref(), ViewportRect::default(), &policy)
                 .unwrap_or_else(|e| exit_err(e));
             println!("{}", serde_json::to_string_pretty(&rep).unwrap());
@@ -218,7 +299,7 @@ fn main() {
             width,
             height,
         } => {
-            let pos = read_position(&input);
+            let pos = read_position(&input, fees);
             if let Err(e) = policy.validate_position(&pos).and_then(|_| policy.require(payoff_cap::CHART_GEOMETRY)) {
                 exit_err(e);
             }
@@ -239,19 +320,24 @@ fn main() {
                 .unwrap_or("Payoff Profile");
             let max_p_txt = match rep.extrema.as_ref().map(|e| e.max_profit) {
                 Some(Extremum::Unlimited) => "Unlimited".to_string(),
-                Some(Extremum::Bounded { pnl, .. }) => format!("${pnl:.0}"),
+                Some(Extremum::Bounded { pnl, .. }) => format_dollars(pnl),
                 None => "--".into(),
             };
             let max_l_txt = match rep.extrema.as_ref().map(|e| e.max_loss) {
                 Some(Extremum::Unlimited) => "Unlimited".to_string(),
-                Some(Extremum::Bounded { pnl, .. }) => format!("${pnl:.0}"),
+                Some(Extremum::Bounded { pnl, .. }) => format_dollars(pnl),
                 None => "--".into(),
+            };
+            let fees_txt = if rep.total_fees > 0.0 {
+                format!(" | Fees ${:.2}", rep.total_fees)
+            } else {
+                String::new()
             };
             let be_txt: String = rep
                 .breakevens
                 .iter()
                 .map(|b| match b {
-                    BreakevenEvent::Point { spot } => format!("{spot:.2}"),
+                    BreakevenEvent::Point { spot } => format!("{spot:.3}").trim_end_matches('0').trim_end_matches('.').to_string(),
                     BreakevenEvent::Range { start, end } => format!("{start:.1}..{end:.1}"),
                 })
                 .collect::<Vec<_>>()
@@ -263,8 +349,8 @@ fn main() {
             ));
             svg.push_str("<rect width=\"100%\" height=\"100%\" fill=\"#070A12\" rx=\"8\"/>\n");
             svg.push_str(&format!(
-                "<text x=\"68\" y=\"26\" fill=\"#E2E8F0\" font-family=\"ui-monospace,monospace\" font-size=\"13\" font-weight=\"700\">{} · {} ({} legs) | Net ${:.0} | MaxP {} | MaxL {} | BE [{}]</text>\n",
-                pos.symbol, title, pos.option_legs.len() + pos.underlying_legs.len(), rep.net_cash_flow, max_p_txt, max_l_txt, be_txt
+                "<text x=\"68\" y=\"26\" fill=\"#E2E8F0\" font-family=\"ui-monospace,monospace\" font-size=\"13\" font-weight=\"700\">{} · {} ({} legs) | Net {} | MaxP {} | MaxL {}{} | BE [{}]</text>\n",
+                pos.symbol, title, pos.option_legs.len() + pos.underlying_legs.len(), format_dollars(rep.net_cash_flow), max_p_txt, max_l_txt, fees_txt, be_txt
             ));
             svg.push_str(&format!(
                 "<line x1=\"{}\" y1=\"{:.2}\" x2=\"{}\" y2=\"{:.2}\" stroke=\"#475569\" stroke-dasharray=\"4 4\" stroke-width=\"1\"/>\n",

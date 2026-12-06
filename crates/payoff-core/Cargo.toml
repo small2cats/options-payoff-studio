@@ -10,3 +10,6 @@ description = "Zero-allocation O(K log K) sweep-line N-leg derivatives payoff, m
 libm = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

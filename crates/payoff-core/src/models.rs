@@ -147,19 +147,63 @@ pub enum MarginMode {
     PortfolioMarginTims = 1,
 }
 
-/// Per-ticket and per-unit execution fee & clearing/ORF schedule.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+/// Execution & clearing fee charging basis.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum FeeModel {
+    /// Fees disabled (`total_fees() == 0.0`), preserving configured fee rates for toggling.
+    None = 0,
+    /// Per-contract option fee (plus per-unit underlying fee), scaled by `ratio * package_quantity`.
+    PerContract = 1,
+    /// Per-order / per-ticket fee scaled by `order_count` (`per_order_fee * order_count`).
+    PerOrder = 2,
+    /// Combined per-contract/per-unit and per-order fee schedule.
+    #[default]
+    #[serde(alias = "hybrid", alias = "both", alias = "combined")]
+    PerContractAndOrder = 3,
+}
+
+const fn default_order_count() -> u32 {
+    1
+}
+
+#[inline]
+fn clean_non_neg(v: f64) -> f64 {
+    if v.is_finite() { v.max(0.0) } else { 0.0 }
+}
+
+/// Per-order and per-unit execution fee & clearing/ORF schedule.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeeSchedule {
+    /// Fee charging mode (`None`, `PerContract`, `PerOrder`, or `PerContractAndOrder`).
+    #[serde(default)]
+    pub model: FeeModel,
     /// Commission + exchange/clearing/ORF fee per option contract (multiplied by `ratio * package_quantity`).
     #[serde(default)]
     pub per_option_contract: f64,
     /// Fee per equity share or futures contract (multiplied by `units * package_quantity`).
     #[serde(default)]
     pub per_share_or_future: f64,
-    /// Flat per-ticket execution surcharge applied once to the strategy.
-    #[serde(default)]
-    pub flat_ticket_fee: f64,
+    /// Flat execution/ticket surcharge applied per order (`per_order_fee * order_count`).
+    #[serde(default, alias = "flatTicketFee", alias = "flat_ticket_fee")]
+    pub per_order_fee: f64,
+    /// Number of separate orders/tickets used to execute or close the position (default `1`).
+    #[serde(default = "default_order_count")]
+    pub order_count: u32,
+}
+
+impl Default for FeeSchedule {
+    fn default() -> Self {
+        Self {
+            model: FeeModel::PerContractAndOrder,
+            per_option_contract: 0.0,
+            per_share_or_future: 0.0,
+            per_order_fee: 0.0,
+            order_count: 1,
+        }
+    }
 }
 
 /// Zero-curve vertex `(tenor_years, continuously_compounded_rate)`.
@@ -461,26 +505,38 @@ impl Default for StrategyPosition {
 }
 
 impl StrategyPosition {
-    /// Total brokerage/clearing/ORF fee in dollars across all legs and flat ticket surcharge.
+    /// Total option contract count across all legs scaled by `package_quantity`.
+    #[inline]
+    pub fn total_option_contracts(&self) -> u32 {
+        let pkg = self.package_quantity.max(1);
+        self.option_legs
+            .iter()
+            .fold(0u32, |acc, l| acc.saturating_add(l.ratio.max(1).saturating_mul(pkg)))
+    }
+
+    /// Total brokerage/clearing/ORF fee in dollars across all contracts, underlyings, and orders.
     #[inline]
     pub fn total_fees(&self) -> f64 {
         if self.option_legs.is_empty() && self.underlying_legs.is_empty() {
             return 0.0;
         }
         let qty = self.package_quantity.max(1) as f64;
-        let opt_contracts: f64 = self
-            .option_legs
-            .iter()
-            .map(|l| (l.ratio.max(1) as f64) * qty)
-            .sum();
+        let opt_contracts = self.total_option_contracts() as f64;
         let und_units: f64 = self
             .underlying_legs
             .iter()
             .map(|u| u.units.abs() * qty)
             .sum();
-        opt_contracts * self.fees.per_option_contract
-            + und_units * self.fees.per_share_or_future
-            + self.fees.flat_ticket_fee
+        let contract_component = opt_contracts * clean_non_neg(self.fees.per_option_contract)
+            + und_units * clean_non_neg(self.fees.per_share_or_future);
+        let order_component =
+            (self.fees.order_count as f64) * clean_non_neg(self.fees.per_order_fee);
+        match self.fees.model {
+            FeeModel::None => 0.0,
+            FeeModel::PerContract => contract_component,
+            FeeModel::PerOrder => order_component,
+            FeeModel::PerContractAndOrder => contract_component + order_component,
+        }
     }
 
     /// Initial net cash flow: positive = net credit received, negative = net debit paid.

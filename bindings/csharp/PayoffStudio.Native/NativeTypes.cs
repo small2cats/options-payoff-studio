@@ -99,6 +99,40 @@ public enum PayoffMarginMode : byte
     PortfolioMarginTims = 1,
 }
 
+public enum PayoffFeeModel : byte
+{
+    None = 0,
+    PerContract = 1,
+    PerOrder = 2,
+    PerContractAndOrder = 3,
+}
+
+/// <summary>
+/// Configurable per-contract and per-order execution &amp; clearing fee calculator.
+/// Pass the computed total into <see cref="PayoffConfigC.TotalFees"/> or <see cref="PayoffStudioClient.SweepExpiration"/>.
+/// </summary>
+public readonly record struct PayoffFeeSchedule(
+    PayoffFeeModel Model = PayoffFeeModel.PerContractAndOrder,
+    double PerOptionContract = 0.0,
+    double PerOrderFee = 0.0,
+    uint OrderCount = 1,
+    double PerShareOrFuture = 0.0)
+{
+    public double ComputeTotalFees(int optionContracts, double underlyingUnits = 0.0)
+    {
+        double optPart = Math.Max(0, optionContracts) * (double.IsFinite(PerOptionContract) ? Math.Max(0.0, PerOptionContract) : 0.0);
+        double undPart = Math.Abs(underlyingUnits) * (double.IsFinite(PerShareOrFuture) ? Math.Max(0.0, PerShareOrFuture) : 0.0);
+        double ordPart = OrderCount * (double.IsFinite(PerOrderFee) ? Math.Max(0.0, PerOrderFee) : 0.0);
+        return Model switch
+        {
+            PayoffFeeModel.None => 0.0,
+            PayoffFeeModel.PerContract => optPart + undPart,
+            PayoffFeeModel.PerOrder => ordPart,
+            _ => optPart + undPart + ordPart,
+        };
+    }
+}
+
 /// <summary>
 /// C ABI constant definitions mirroring <c>payoff_studio.h</c>.
 /// </summary>

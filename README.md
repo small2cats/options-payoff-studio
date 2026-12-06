@@ -21,7 +21,7 @@ This started from an annoyance while trading options: plenty of desktop executio
 
 **Options Payoff Studio** replaces those static thumbnails with a deterministic, zero-allocation **$O(K \log K)$ sweep-line engine** (`payoff-core`) that compiles cleanly into **native C/C++/.NET/Python FFI**, **WebAssembly**, a **chromeless OMS chain-header widget** (`?widget=payoff-chart&embed=1`), a **CLI SVG/JSON pipe**, and an **Axum REST/WebSocket microservice**. Whether you are pricing a 2-leg straddle (**47 ns**, `0 B` heap), a 16-leg Cboe electronic COB spread (**199 ns**, `0 B` heap), a 100-leg floor strip (**1.74 µs**, `0 B` heap), or a 1,000-leg book (**17.30 µs**, `0 B` heap), every surface runs the exact same arithmetic:
 
-- **No multi-leg or multi-expiry refusals**: Evaluates `1` to `1,000+` legs across Options (Call/Put, European BSM + American Bjerksund-Stensland 2002), Equities, and Futures (`UnderlyingKind::Future` zero upfront cash flow, plus `PriceDomainMode::UnboundedSigned` negative-spot crude/rates support), corporate-action adjusted deliverables (`133x` + `cash_in_lieu`), and smooth front-expiry theoretical curves for Calendars, Diagonals, Double Diagonals, and Jelly Rolls.
+- **No multi-leg or multi-expiry refusals**: Evaluates `1` to `1,000+` legs across Options (Call/Put, European BSM + American Bjerksund-Stensland 2002), Equities, and Futures (`UnderlyingKind::Future` zero upfront cash flow, plus `PriceDomainMode::UnboundedSigned` negative-spot crude/rates support), corporate-action adjusted deliverables (`133x` + `cash_in_lieu`), configurable **per-contract, per-order (`orderCount`), or combined fee schedules**, and smooth front-expiry theoretical curves for Calendars, Diagonals, Double Diagonals, and Jelly Rolls.
 - **Exact analytical breakevens & dual-tail extrema**: Solves semi-infinite rays $[K_{\max}, +\infty)$ analytically and coalesces contiguous flat zero-P&L ranges (`BreakevenEvent::Range`) instead of trusting fixed spot probes.
 - **Use one piece or gate by seat permissions**: Embed only pre-tessellated chart polygons (`?widget=payoff-chart&embed=1` or C ABI `payoff_compute_chart_geometry`), isolated Reg-T/TIMS margin (`POST /api/v1/margin`), or isolated exchange venue checks (`POST /api/v1/venue-check`), enforcing `dma_basic` (4L), `electronic_cob` (16L), `floor_institutional` (1,000L), or `custom` bitmasks across Rust, FFI, WASM, HTTP (`403 Forbidden`), and UI.
 - **Works side-by-side with `options-greeks-engine`**: Shares [schemas/payoff-studio-interop.v1.json](schemas/payoff-studio-interop.v1.json) and [schemas/platform-entitlements.v1.json](schemas/platform-entitlements.v1.json) for 1-click strategy handoff over `BroadcastChannel`, REST (`:8787` / `:8788`), and JSON import/export.
@@ -133,8 +133,8 @@ cd apps/terminal && pnpm install --frozen-lockfile && pnpm dev
 ### 3. CLI (`payoff-cli`) & REST/WebSocket Microservice (`payoff-server`)
 
 ```bash
-# Compose a 100-leg Floor Strip, check venues under DMA vs Floor tier, and export dark SVG
-cargo run --release -p payoff-cli -- compose --symbol SPY --preset Floor99LegVolStrip > /tmp/floor100.json
+# Compose a 100-leg Floor Strip with per-contract + per-order fees, check venues, and export dark SVG
+cargo run --release -p payoff-cli -- --fee-model per-contract-and-order --fee-per-contract 0.65 --fee-per-order 1.50 --orders 2 compose --symbol SPY --preset Floor99LegVolStrip > /tmp/floor100.json
 cargo run --release -p payoff-cli -- --tier floor-institutional venue-check --input /tmp/floor100.json
 cargo run --release -p payoff-cli -- svg --input /tmp/floor100.json --out /tmp/floor100.svg
 

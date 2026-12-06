@@ -23,7 +23,9 @@ Electronic complex order book (COB) traders and OMS execution workstations requi
   - `NaturalBidAsk`: Conservative institutional fill — buys execute at `ask`, sells execute at `bid`.
   - `Mid`: Midpoint `(bid + ask) / 2`.
   - `SpreadFraction(f64)`: Linear spread improvement from the natural side (e.g., `0.25` captures 25% of the bid/ask spread; `0.0` = Natural, `0.5` = Mid, `1.0` = Opposite).
-  - `CustomEntry`: Uses each leg's explicit `entry_price` verbatim, paired with `FeeSchedule` (`per_option_contract`, `per_share_or_future`, and `flat_ticket_fee`).
+  - `CustomEntry`: Uses each leg's explicit `entry_price` verbatim, paired with a configurable `FeeSchedule`:
+    - `model` (`none`, `perContract`, `perOrder`, `perContractAndOrder`): Supports per-contract commissions/clearing (`per_option_contract`, `per_share_or_future`), flat per-order/ticket surcharges (`per_order_fee` × `order_count`), or both combined.
+    - `order_count`: Distinguishes single-ticket Complex Order Book (COB) spreads (`1` order, or `2` round-trip) from separately legged execution (`N` orders) so net cash flow, max profit/loss, and breakevens reflect real-world ticket overhead.
 - **Corporate-Action Adjusted Deliverables**: Supports non-standard contract multipliers (such as `133x` post-split/M&A deliverables) alongside per-contract `cash_in_lieu`. Effective strike shifts down automatically by `cash_in_lieu / multiplier` (e.g., `$665` cash-in-lieu on a `133x` contract reduces effective strike by `$5.00`/share), and flags `AlertKind::CorporateActionAdjusted`.
 - **What-If Roll & Hedge Overlay**: Evaluates a candidate comparison strategy alongside the active book (`analyze_strategy` returning `ComparisonSummary` and `comparison_polyline`), surfacing `delta_net_cash_flow`, `delta_margin`, `delta_pop`, `delta_portfolio_delta`, `delta_portfolio_theta`, and `delta_portfolio_vega`.
 

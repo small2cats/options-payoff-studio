@@ -260,9 +260,11 @@ fn position_from_compact(legs: &[PayoffCompactLegC], cfg: &PayoffConfigC, is_fut
         underlying_legs: und_legs,
         fill_policy: FillPolicy::CustomEntry,
         fees: payoff_core::FeeSchedule {
+            model: payoff_core::FeeModel::PerOrder,
             per_option_contract: 0.0,
             per_share_or_future: 0.0,
-            flat_ticket_fee: cfg.total_fees,
+            per_order_fee: cfg.total_fees,
+            order_count: 1,
         },
         domain_mode: domain,
         underlying_class: uclass,

@@ -97,7 +97,15 @@ using PayoffStudio.Native;
 
 using var engine = new PayoffEngineHandle();
 var policy = PayoffStudioClient.PolicyPreset(PayoffSeatTier.ElectronicCob);
-var cfg = PayoffConfigC.Default(spot: 505.0, historicalVolatility: 0.18);
+var fees = new PayoffFeeSchedule(
+    Model: PayoffFeeModel.PerContractAndOrder,
+    PerOptionContract: 0.65,
+    PerOrderFee: 1.00,
+    OrderCount: 1);
+var cfg = PayoffConfigC.Default(
+    spot: 505.0,
+    totalFees: fees.ComputeTotalFees(optionContracts: 2),
+    historicalVolatility: 0.18);
 ReadOnlySpan<PayoffCompactLegC> legs = stackalloc PayoffCompactLegC[] {
     PayoffCompactLegC.Option(PayoffOptionRight.Put, PayoffSide.Short, 495.0, 3.10),
     PayoffCompactLegC.Option(PayoffOptionRight.Put, PayoffSide.Long,  485.0, 1.35),
@@ -116,13 +124,23 @@ Zero external dependencies beyond Python's standard library; locates `libpayoff_
 import payoff_studio as ps
 
 policy = ps.policy_preset(ps.PayoffSeatTier.FLOOR_INSTITUTIONAL)
-cfg = ps.PayoffConfigC.default(spot=590.0, historical_volatility=0.16)
+fees = ps.FeeSchedule(
+    model=ps.FeeModel.PER_CONTRACT_AND_ORDER,
+    per_option_contract=0.65,
+    per_order_fee=1.00,
+    order_count=1,
+)
 legs = [
     ps.PayoffCompactLegC.option(ps.OptionRight.CALL, ps.PositionSide.LONG, 580.0, 22.0),
     ps.PayoffCompactLegC.option(ps.OptionRight.PUT,  ps.PositionSide.SHORT, 580.0, 10.0),
     ps.PayoffCompactLegC.option(ps.OptionRight.CALL, ps.PositionSide.SHORT, 600.0, 10.25),
     ps.PayoffCompactLegC.option(ps.OptionRight.PUT,  ps.PositionSide.LONG, 600.0, 18.0),
 ]
+cfg = ps.PayoffConfigC.default(
+    spot=590.0,
+    total_fees=fees.total_fees_for_legs(legs),
+    historical_volatility=0.16,
+)
 with ps.PayoffEngine() as eng:
     summary = eng.analyze(legs, cfg=cfg, policy=policy)
 margin = ps.compute_margin(legs, cfg=cfg, policy=policy)
@@ -142,7 +160,7 @@ Any widget in `apps/terminal` can be mounted chromelessly inside an OMS `<iframe
 
 - **Supported `widget` IDs**: `payoff-chart`, `blotter`, `margin`, `venue`, `matrix`. Passing `?widget=...` or `?embed=1` (or `?mode=embed`) automatically switches into chromeless full-viewport embed mode.
 - **Host-to-Widget `window.postMessage` Commands**:
-  - `{ type: 'oms:set-position', position: StrategyPosition }` — pushes live blotter legs, spot, fees, and curve parameters into the embedded widget.
+  - `{ type: 'oms:set-position', position: StrategyPosition }` — pushes live blotter legs, spot, configurable `FeeSchedule` (`model`, `perOptionContract`, `perShareOrFuture`, `perOrderFee`, `orderCount`; legacy `flatTicketFee` alias also accepted), and curve parameters into the embedded widget.
   - `{ type: 'oms:set-entitlements', policy: EntitlementPolicy }` — hot-updates RBAC seat tier, `maxLegs`, and capability bitmask at runtime without reloading the iframe.
 
 ```html
@@ -195,11 +213,28 @@ Violations of `max_legs`, `floor_par_qoo` ($>16$ legs), `multi_expiry`, `negativ
 }
 ```
 
+### 5.3 Configurable JSON `FeeSchedule` (REST / WS / WASM / CLI)
+
+`StrategyPosition.fees` supports per-contract rates, per-order ticket charges, or both combined while remaining backward compatible with legacy `flatTicketFee` JSON:
+
+```json
+"fees": {
+  "model": "perContractAndOrder",
+  "perOptionContract": 0.65,
+  "perShareOrFuture": 0.005,
+  "perOrderFee": 1.00,
+  "orderCount": 1
+}
+```
+
+- `model`: `"none"` | `"perContract"` | `"perOrder"` | `"perContractAndOrder"` (aliases: `"hybrid"`, `"both"`, `"combined"`).
+- `perOrderFee` (alias `flatTicketFee`): Flat charge per ticket, multiplied by `orderCount` (e.g., `1` for an atomic Complex Order Book package, `N` when legged separately, or `2 * N` round-trip).
+
 ---
 
 ## 6. CLI (`payoff-cli`) Subcommands
 
-Global flags `--tier <dma-basic|electronic-cob|floor-institutional>`, `--max-legs <N>`, and `--caps <csv>` enforce entitlement checks across every subcommand (exiting with status `3` on denial):
+Global flags `--tier <dma-basic|electronic-cob|floor-institutional>`, `--max-legs <N>`, `--caps <csv>`, `--fee-model <none|per-contract|per-order|per-contract-and-order>`, `--fee-per-contract <USD>`, `--fee-per-unit <USD>`, `--fee-per-order <USD>`, and `--orders <N>` apply uniformly across every subcommand (entitlement denials exit with status `3`):
 
 - `payoff-cli compose --symbol SPY --preset IronCondor [--anchor-strike 590] [--expiry-idx 0]`
 - `payoff-cli sweep --input pos.json`
