@@ -210,6 +210,7 @@ impl Default for FeeSchedule {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RatePoint {
+    #[serde(alias = "tenor_years")]
     pub tenor_years: f64,
     pub rate: f64,
 }
@@ -218,6 +219,7 @@ pub struct RatePoint {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscreteDividend {
+    #[serde(alias = "time_years")]
     pub time_years: f64,
     pub amount: f64,
 }
