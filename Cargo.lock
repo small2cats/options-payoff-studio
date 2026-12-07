@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "payoff-bench"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "payoff-core",
  "serde",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "payoff-cli"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "clap",
  "payoff-core",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "payoff-core"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "libm",
  "serde",
@@ -547,14 +547,14 @@ dependencies = [
 
 [[package]]
 name = "payoff-ffi"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "payoff-core",
 ]
 
 [[package]]
 name = "payoff-server"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "axum",
  "clap",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "payoff-wasm"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "js-sys",
  "payoff-core",

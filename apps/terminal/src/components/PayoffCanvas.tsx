@@ -507,7 +507,12 @@ export const BenchScaleCanvas: React.FC<{
       ctx.fillStyle = '#E2E8F0';
       ctx.font = '11px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      const lbl = r.nsPerSweep >= 1000 ? `${(r.nsPerSweep / 1000).toFixed(2)} µs` : `${r.nsPerSweep.toFixed(0)} ns`;
+      const lbl =
+        r.nsPerSweep >= 1_000_000
+          ? `${(r.nsPerSweep / 1_000_000).toFixed(2)} ms`
+          : r.nsPerSweep >= 1000
+            ? `${(r.nsPerSweep / 1000).toFixed(2)} µs`
+            : `${r.nsPerSweep.toFixed(0)} ns`;
       ctx.fillText(lbl, cx, Math.max(14, y - 6));
 
       ctx.fillStyle = '#94A3B8';

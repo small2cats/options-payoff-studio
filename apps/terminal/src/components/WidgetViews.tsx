@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRightLeft,
+  Check,
   CheckCircle2,
   Code2,
   Copy,
@@ -46,6 +47,14 @@ import {
   runWasmMicrobenchmark,
 } from '../wasmClient';
 import { BenchScaleCanvas, MarginShockCanvas, PayoffChartCanvas } from './PayoffCanvas';
+
+export function formatDurationNs(ns: number): string {
+  if (!Number.isFinite(ns) || ns <= 0) return '0 ns';
+  if (ns < 1000) return `${Math.round(ns)} ns`;
+  const us = ns / 1000;
+  if (us < 1000) return `${us < 100 ? us.toFixed(1) : Math.round(us)} µs`;
+  return `${(us / 1000).toFixed(2)} ms`;
+}
 
 export function formatMoney(v: number | null | undefined, digits?: number): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '--';
@@ -141,74 +150,92 @@ export const FeeScheduleControl: React.FC<{
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#24324D] bg-[#070A12] px-2 py-1 text-xs">
-      <div className="flex items-center gap-1">
+      <label
+        title="Execution, clearing, and ORF commission fee schedule model"
+        className="flex items-center gap-1"
+      >
         <Receipt className="h-3.5 w-3.5 text-cyan-400" />
+        <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+          Fees
+        </span>
         <select
-          aria-label="Fee Schedule"
+          aria-label="Fee Schedule Model"
           value={fees.model}
           onChange={(e) => onChange({ ...fees, model: e.target.value as FeeModel })}
           className="bg-transparent text-xs font-medium text-slate-200 outline-none"
         >
           <option value="none" className="bg-[#0E1422]">
-            Fees: Off
+            Off
           </option>
           <option value="perContract" className="bg-[#0E1422]">
-            Fees: Per Contract
+            Per Contract
           </option>
           <option value="perOrder" className="bg-[#0E1422]">
-            Fees: Per Order
+            Per Order
           </option>
           <option value="perContractAndOrder" className="bg-[#0E1422]">
-            Fees: Contract + Order
+            Contract + Order
           </option>
         </select>
-      </div>
+      </label>
 
       {showContract && (
-        <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+        <label
+          title="Commission + exchange/clearing/ORF fee per option contract ($)"
+          className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400"
+        >
           <span>$/ct</span>
           <DraftNumericInput
             ariaLabel="Fee per option contract"
-            title="Commission + clearing/ORF fee per option contract"
+            title="Commission + clearing/ORF fee per option contract ($)"
             value={fees.perOptionContract}
             min={0}
             step={0.05}
             onCommit={(perOptionContract) => onChange({ ...fees, perOptionContract })}
-            className="mono w-14 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
+            className="mono tabular w-16 rounded border border-[#24324D] bg-[#0E1422] px-2 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
           />
         </label>
       )}
 
       {showContract && hasUnderlyingLegs && (
-        <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+        <label
+          title="Execution fee per equity share or futures contract ($)"
+          className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400"
+        >
           <span>$/unit</span>
           <DraftNumericInput
             ariaLabel="Fee per share or future"
-            title="Execution fee per share or futures contract"
+            title="Execution fee per share or futures contract ($)"
             value={fees.perShareOrFuture}
             min={0}
             step={0.005}
             onCommit={(perShareOrFuture) => onChange({ ...fees, perShareOrFuture })}
-            className="mono w-16 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
+            className="mono tabular w-16 rounded border border-[#24324D] bg-[#0E1422] px-2 py-0.5 text-cyan-300 outline-none focus:border-cyan-500/60"
           />
         </label>
       )}
 
       {showOrder && (
         <>
-          <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+          <label
+            title="Flat ticket / order surcharge applied per order ($)"
+            className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400"
+          >
             <span>$/ord</span>
             <DraftNumericInput
               ariaLabel="Fee per order"
-              title="Flat ticket / order surcharge applied per order"
+              title="Flat ticket / order surcharge applied per order ($)"
               value={fees.perOrderFee}
               min={0}
               step={0.25}
               onCommit={(perOrderFee) => onChange({ ...fees, perOrderFee })}
-              className="mono w-14 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-amber-300 outline-none focus:border-amber-500/60"
+              className="mono tabular w-16 rounded border border-[#24324D] bg-[#0E1422] px-2 py-0.5 text-amber-300 outline-none focus:border-amber-500/60"
             />
           </label>
-          <label className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400">
+          <label
+            title="Number of separate orders/tickets (1 atomic COB spread vs N legged tickets)"
+            className="flex items-center gap-1 border-l border-[#1C263B] pl-2 text-[11px] text-slate-400"
+          >
             <span>Orders</span>
             <DraftNumericInput
               ariaLabel="Number of orders"
@@ -218,7 +245,7 @@ export const FeeScheduleControl: React.FC<{
               step={1}
               integer={true}
               onCommit={(orderCount) => onChange({ ...fees, orderCount })}
-              className="mono w-12 rounded border border-[#24324D] bg-[#0E1422] px-1.5 py-0.5 text-center text-amber-300 outline-none focus:border-amber-500/60"
+              className="mono tabular w-14 rounded border border-[#24324D] bg-[#0E1422] px-2 py-0.5 text-center text-amber-300 outline-none focus:border-amber-500/60"
             />
           </label>
           {totalLegCount > 1 && (
@@ -274,8 +301,26 @@ export const PayoffBlotterWidget: React.FC<{
   venueReport: VenueRoutingReport | null;
   totalFees?: number;
   showFeeSchedule?: boolean;
+  embedBuilderControls?: {
+    symbol: string;
+    markets: { id: string; label: string }[];
+    presetName: string;
+    presets: { id: string; label: string }[];
+    onSelectMarket: (sym: string) => void;
+    onSelectPreset: (preset: string) => void;
+    onSyncToGreeks: () => void;
+    broadcastFlash: boolean;
+  };
   onChangePosition: (next: StrategyPosition) => void;
-}> = ({ position, policy, venueReport, totalFees = 0, showFeeSchedule = false, onChangePosition }) => {
+}> = ({
+  position,
+  policy,
+  venueReport,
+  totalFees = 0,
+  showFeeSchedule = false,
+  embedBuilderControls,
+  onChangePosition,
+}) => {
   const totalLegs = position.optionLegs.length + position.underlyingLegs.length;
   const maxAllowed = Math.min(
     policy.maxLegs,
@@ -348,18 +393,21 @@ export const PayoffBlotterWidget: React.FC<{
   return (
     <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
-            Multi-Leg Position Blotter
+            Multi-Leg Strategy Builder &amp; Blotter
           </h3>
-          <span className="mono rounded border border-[#24324D] bg-[#070A12] px-2 py-0.5 text-[11px] text-cyan-300">
+          <span
+            title="Current leg count vs maximum legs permitted by active OMS seat entitlement"
+            className="mono rounded border border-[#24324D] bg-[#070A12] px-2 py-0.5 text-[11px] text-cyan-300"
+          >
             {totalLegs} / {maxAllowed} Legs
           </span>
           {venueReport && venueReport.gcdFactor > 1 && (
             <button
               onClick={() => onChangePosition(normalizeRatiosWasm(position))}
               className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-amber-500/20"
-              title="Reduce reducible ratios by GCD and fold into Package Qty"
+              title="Reduce reducible leg ratios by greatest common divisor and fold into Package Qty"
             >
               <Scale className="h-3 w-3" />
               GCD /{venueReport.gcdFactor} ({venueReport.canonicalRatioSignature})
@@ -371,6 +419,7 @@ export const PayoffBlotterWidget: React.FC<{
           <button
             disabled={!canAddLeg}
             onClick={addOptionLeg}
+            title="Append a new Option leg at ATM strike"
             className="flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-xs font-medium text-cyan-300 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" /> Option
@@ -378,6 +427,7 @@ export const PayoffBlotterWidget: React.FC<{
           <button
             disabled={!canAddLeg}
             onClick={() => addUnderlyingLeg('Equity')}
+            title="Append a 100-share Spot Equity leg (for Covered Call, Collar, or Married Put)"
             className="flex items-center gap-1 rounded border border-[#24324D] bg-[#121A2B] px-2 py-1 text-xs text-slate-300 hover:border-cyan-500/40 disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" /> Equity
@@ -385,12 +435,14 @@ export const PayoffBlotterWidget: React.FC<{
           <button
             disabled={!canAddLeg}
             onClick={() => addUnderlyingLeg('Future')}
+            title="Append an underlying Futures contract leg"
             className="flex items-center gap-1 rounded border border-[#24324D] bg-[#121A2B] px-2 py-1 text-xs text-slate-300 hover:border-cyan-500/40 disabled:opacity-40"
           >
             <Plus className="h-3.5 w-3.5" /> Future
           </button>
           <button
             onClick={flipAllSides}
+            title="Invert Long <-> Short sides across all legs"
             className="flex items-center gap-1 rounded border border-[#24324D] bg-[#121A2B] px-2 py-1 text-xs text-slate-300 hover:text-cyan-300"
           >
             <ArrowRightLeft className="h-3 w-3" /> Flip
@@ -399,12 +451,125 @@ export const PayoffBlotterWidget: React.FC<{
             onClick={() =>
               onChangePosition({ ...position, optionLegs: [], underlyingLegs: [] })
             }
+            title="Remove all option and underlying legs"
             className="flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs text-rose-300 hover:bg-rose-500/20"
           >
             <Trash2 className="h-3 w-3" /> Clear
           </button>
         </div>
       </div>
+
+      {embedBuilderControls && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#1C263B] bg-[#0A0F1C] p-2 text-xs">
+          <label
+            title="Select underlying market chain"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#0E1422] px-2 py-1"
+          >
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Market
+            </span>
+            <select
+              aria-label="Market Symbol"
+              value={embedBuilderControls.symbol}
+              onChange={(e) => embedBuilderControls.onSelectMarket(e.target.value)}
+              className="bg-transparent text-slate-200 outline-none"
+            >
+              {embedBuilderControls.markets.map((m) => (
+                <option key={m.id} value={m.id} className="bg-[#0E1422]">
+                  {m.id}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label
+            title="Compose a canonical multi-leg options strategy template"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#0E1422] px-2 py-1"
+          >
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Strategy
+            </span>
+            <select
+              aria-label="Strategy Preset"
+              value={embedBuilderControls.presetName}
+              onChange={(e) => {
+                if (e.target.value !== 'Custom') {
+                  embedBuilderControls.onSelectPreset(e.target.value);
+                }
+              }}
+              className="bg-transparent font-medium text-cyan-300 outline-none"
+            >
+              {embedBuilderControls.presetName === 'Custom' && (
+                <option value="Custom" className="bg-[#0E1422]">
+                  Custom / Synced Strategy
+                </option>
+              )}
+              {embedBuilderControls.presets.map((p) => (
+                <option key={p.id} value={p.id} className="bg-[#0E1422]">
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label
+            title="Underlying reference spot price ($)"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#0E1422] px-2 py-1"
+          >
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Spot $
+            </span>
+            <input
+              aria-label="Underlying Spot Price"
+              type="number"
+              step={position.spot > 1000 ? 5 : 0.5}
+              value={position.spot}
+              onChange={(e) =>
+                onChangePosition({ ...position, spot: Math.max(0.01, Number(e.target.value)) })
+              }
+              className="mono w-16 bg-transparent font-semibold text-amber-300 outline-none"
+            />
+          </label>
+
+          <label
+            title="Strategy package quantity multiplier across all legs"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#0E1422] px-2 py-1"
+          >
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Pkg Qty
+            </span>
+            <input
+              aria-label="Strategy Package Quantity"
+              type="number"
+              min={1}
+              max={500}
+              value={position.packageQuantity}
+              onChange={(e) =>
+                onChangePosition({
+                  ...position,
+                  packageQuantity: Math.max(1, Number(e.target.value)),
+                })
+              }
+              className="mono w-10 bg-transparent text-center text-cyan-300 outline-none"
+            />
+          </label>
+
+          <button
+            type="button"
+            disabled={position.optionLegs.length === 0}
+            onClick={embedBuilderControls.onSyncToGreeks}
+            title="Broadcast and persist current strategy legs back to Options Greeks Engine"
+            className="ml-auto flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 font-medium text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-40"
+          >
+            {embedBuilderControls.broadcastFlash ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {embedBuilderControls.broadcastFlash ? 'Synced!' : 'Sync \u2192 Greeks'}
+          </button>
+        </div>
+      )}
 
       {showFeeSchedule && (
         <div className="mb-3">
@@ -432,18 +597,18 @@ export const PayoffBlotterWidget: React.FC<{
         <table className="w-full text-left text-xs">
           <thead className="sticky top-0 bg-[#0A0F1C] text-[11px] tracking-wider text-slate-400 uppercase">
             <tr>
-              <th className="px-2.5 py-2">#</th>
-              <th className="px-2.5 py-2">Class</th>
-              <th className="px-2.5 py-2">Side</th>
-              <th className="px-2.5 py-2">Right</th>
-              <th className="px-2.5 py-2">Strike / Entry</th>
-              <th className="px-2.5 py-2">Ratio / Units</th>
-              <th className="px-2.5 py-2">Mult</th>
-              <th className="px-2.5 py-2">Bid</th>
-              <th className="px-2.5 py-2">Ask</th>
-              <th className="px-2.5 py-2">DTE</th>
-              <th className="px-2.5 py-2">IV %</th>
-              <th className="px-2.5 py-2"></th>
+              <th className="px-2.5 py-2" title="Leg index">#</th>
+              <th className="px-2.5 py-2" title="Instrument asset class (Option, Equity, or Future)">Class</th>
+              <th className="px-2.5 py-2" title="Position direction: Long (Buy) or Short (Write/Sell)">Side</th>
+              <th className="px-2.5 py-2" title="Option right: Call or Put (Spot for underlying)">Right</th>
+              <th className="px-2.5 py-2" title="Option strike price K ($) or underlying entry price ($)">Strike / Entry</th>
+              <th className="px-2.5 py-2" title="Contract ratio per package (options) or share/contract units (underlying)">Ratio / Units</th>
+              <th className="px-2.5 py-2" title="Deliverable contract multiplier (e.g. 100 shares/contract, 50x ES)">Mult</th>
+              <th className="px-2.5 py-2" title="Option best Bid quote ($)">Bid</th>
+              <th className="px-2.5 py-2" title="Option best Ask quote ($)">Ask</th>
+              <th className="px-2.5 py-2" title="Days to expiration">DTE</th>
+              <th className="px-2.5 py-2" title="Leg annualized Implied Volatility (%) for T+n valuation">IV %</th>
+              <th className="px-2.5 py-2" title="Remove leg"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#151E31]">
@@ -957,26 +1122,44 @@ export const ScenarioMatrixWidget: React.FC<{
           Spot &times; {axisMode === 'horizonDays' ? 'Horizon (Days Elapsed)' : 'Implied Vol Shift'} Matrix
         </h3>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <select
-            value={axisMode}
-            onChange={(e) => setAxisMode(e.target.value as MatrixAxisMode)}
-            className="rounded border border-[#24324D] bg-[#070A12] px-2 py-1 text-slate-200"
+          <label
+            title="Select horizontal stress dimension: Time Decay (T+k days) or Implied Volatility Shock"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#070A12] px-2 py-1"
           >
-            <option value="horizonDays">Axis: Time Decay (T+k)</option>
-            <option value="volShift">Axis: IV Shock (&Delta;&sigma;)</option>
-          </select>
-          <select
-            value={metric}
-            onChange={(e) => setMetric(e.target.value as typeof metric)}
-            className="rounded border border-[#24324D] bg-[#070A12] px-2 py-1 text-cyan-300"
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              X-Axis
+            </span>
+            <select
+              aria-label="Scenario Matrix Horizontal Axis"
+              value={axisMode}
+              onChange={(e) => setAxisMode(e.target.value as MatrixAxisMode)}
+              className="bg-transparent text-slate-200 outline-none"
+            >
+              <option value="horizonDays" className="bg-[#0E1422]">Time Decay (T+k)</option>
+              <option value="volShift" className="bg-[#0E1422]">IV Shock (&Delta;&sigma;)</option>
+            </select>
+          </label>
+          <label
+            title="Select cell value output metric across the Spot x Time/IV matrix"
+            className="flex items-center gap-1 rounded border border-[#24324D] bg-[#070A12] px-2 py-1"
           >
-            <option value="pnl">Metric: $ P&amp;L</option>
-            <option value="rom">Metric: Return on Margin %</option>
-            <option value="delta">Metric: Portfolio Delta</option>
-            <option value="gamma">Metric: Portfolio Gamma</option>
-            <option value="theta">Metric: Portfolio Theta</option>
-            <option value="vega">Metric: Portfolio Vega</option>
-          </select>
+            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+              Metric
+            </span>
+            <select
+              aria-label="Scenario Matrix Output Metric"
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as typeof metric)}
+              className="bg-transparent text-cyan-300 outline-none"
+            >
+              <option value="pnl" className="bg-[#0E1422]">$ P&amp;L</option>
+              <option value="rom" className="bg-[#0E1422]">Return on Margin %</option>
+              <option value="delta" className="bg-[#0E1422]">Portfolio Delta</option>
+              <option value="gamma" className="bg-[#0E1422]">Portfolio Gamma</option>
+              <option value="theta" className="bg-[#0E1422]">Portfolio Theta</option>
+              <option value="vega" className="bg-[#0E1422]">Portfolio Vega</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -1531,9 +1714,7 @@ export const InteropBridgeView: React.FC<{
                         <td className="mono px-3 py-1.5 text-slate-400">{r.iterations}</td>
                         <td className="mono px-3 py-1.5 text-slate-300">{r.totalMs.toFixed(2)} ms</td>
                         <td className="mono px-3 py-1.5 font-semibold text-cyan-300">
-                          {r.nsPerSweep >= 1000
-                            ? `${(r.nsPerSweep / 1000).toFixed(2)} µs`
-                            : `${r.nsPerSweep.toFixed(0)} ns`}
+                          {formatDurationNs(r.nsPerSweep)}
                         </td>
                       </tr>
                     ))}
@@ -1553,8 +1734,9 @@ export const MetricMini: React.FC<{
   value: string;
   subValue?: string;
   accent?: string;
-}> = ({ label, value, subValue, accent = 'text-slate-100' }) => (
-  <div className="rounded-lg border border-[#1C263B] bg-[#070A12] px-3 py-2">
+  title?: string;
+}> = ({ label, value, subValue, accent = 'text-slate-100', title }) => (
+  <div title={title} className="rounded-lg border border-[#1C263B] bg-[#070A12] px-3 py-2">
     <div className="text-[10px] tracking-wider text-slate-400 uppercase">{label}</div>
     <div className={`mono mt-0.5 text-sm font-semibold ${accent}`}>{value}</div>
     {subValue && <div className="mono mt-0.5 text-[10px] text-slate-400">{subValue}</div>}

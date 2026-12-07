@@ -239,3 +239,40 @@ pub fn export_interop_v1(
         legs,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_both_camel_and_snake_case_curve_and_dividend_keys() {
+        let raw = r#"{
+            "schemaVersion": "1.0",
+            "sourceEngine": "options-greeks-engine",
+            "symbol": "SPY",
+            "spot": 585.25,
+            "valuationTimestampUtc": "2026-12-07T00:00:00Z",
+            "rateCurve": [{ "tenor_years": 0.25, "rate": 0.0435 }],
+            "discreteDividends": [{ "time_years": 0.08, "amount": 1.72 }],
+            "legs": [{
+                "contractId": "SPY-585C",
+                "right": "Call",
+                "strike": 585.0,
+                "expirationIso": "2027-01-15",
+                "timeToExpiryYears": 0.08219,
+                "quantity": 2,
+                "multiplier": 100.0,
+                "markPrice": 8.45,
+                "theoreticalPrice": 8.47,
+                "impliedVolatility": 0.165,
+                "greeks": { "delta": 0.52, "gamma": 0.018, "vega": 0.41, "theta": -0.19, "rho": 0.12 }
+            }]
+        }"#;
+        let parsed: InteropPayloadV1 = serde_json::from_str(raw).expect("snake_case curve keys deserialize");
+        let pos = import_interop_v1(&parsed).expect("imports cleanly");
+        assert_eq!(pos.symbol, "SPY");
+        assert_eq!(pos.option_legs.len(), 1);
+        assert!((pos.rate_curve[0].tenor_years - 0.25).abs() < 1e-12);
+        assert!((pos.discrete_dividends[0].time_years - 0.08).abs() < 1e-12);
+    }
+}
