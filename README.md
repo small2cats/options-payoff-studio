@@ -91,20 +91,22 @@ flowchart LR
 
 ## Measured Performance Summary
 
-Measured via `payoff-bench` (`--release` with `lto = "thin"`, `codegen-units = 1`) instrumented with a custom `CountingAllocator` (`GlobalAlloc`) ([BENCHMARK_RESULTS.json](BENCHMARK_RESULTS.json) | [Full Benchmark Report](docs/PERFORMANCE_BENCHMARKS.md)):
+Measured via `payoff-bench` (`11th Gen Intel i7-1165G7`, `rustc 1.100.1`, `--release`, `lto = "thin"`, `codegen-units = 1`) instrumented with `CountingAllocator` ([BENCHMARK_RESULTS.json](BENCHMARK_RESULTS.json) | [Full Benchmark Report](docs/PERFORMANCE_BENCHMARKS.md)):
 
-| Benchmark | Workload | p50 Latency | p99 Latency | Throughput | Heap Allocs / Iter |
+| Benchmark | Workload | Native p50 | Native Mean | Native p99 | Heap Allocs / Iter |
 | :--- | :---: | ---: | ---: | ---: | :---: |
-| `sweep_zero_alloc_2_leg_straddle` | 2 legs | **47.0 ns** | 76.0 ns | 20,787,817 sweeps/s | **0 (0.0 B)** |
-| `sweep_zero_alloc_4_leg_iron_condor` | 4 legs | **68.0 ns** | 90.0 ns | 14,372,018 sweeps/s | **0 (0.0 B)** |
-| `sweep_zero_alloc_16_leg_cboe_cob` | 16 legs | **199.0 ns** | 226.0 ns | 5,127,572 sweeps/s | **0 (0.0 B)** |
-| `sweep_zero_alloc_100_leg_floor_strip` | 100 legs | **1.74 µs** | 3.01 µs | 578,833 sweeps/s | **0 (0.0 B)** |
-| `sweep_zero_alloc_1000_leg_book` | 1,000 legs | **17.30 µs** | 21.44 µs | 53,871 sweeps/s | **0 (0.0 B)** |
-| `isolated_geometry_4_leg_ic` | Pre-tessellated 2D polys | **598.0 ns** | 661.0 ns | 1,655,754 charts/s | 19 (2,712 B) |
-| `isolated_venue_100_leg_floor` | 8-venue check + GCD | **1.21 µs** | 1.34 µs | 815,858 checks/s | 41 (5,378 B) |
-| `isolated_margin_16_leg_cob` | Reg-T + 11-pt TIMS | **763.88 µs** | 828.15 µs | 1,302 evals/s | 201 (11,599 B) |
-| `full_analyze_4_leg_ic` | All modules + 11 Greeks | **2.32 ms** | 2.44 ms | 430 reports/s | 481 (39,127 B) |
-| `full_analyze_multi_expiry_calendar` | Front slice + Brent/Golden | **12.92 ms** | 14.34 ms | 77 reports/s | 4,614 (242,018 B) |
+| `sweep_zero_alloc_2_leg_straddle` | 2 legs | **47.0 ns** | 60.4 ns | 99.0 ns | **0 (0.0 B)** |
+| `sweep_zero_alloc_4_leg_iron_condor` | 4 legs | **60.0 ns** | 61.6 ns | 73.0 ns | **0 (0.0 B)** |
+| `sweep_zero_alloc_16_leg_cboe_cob` | 16 legs | **197.0 ns** | 196.3 ns | 220.0 ns | **0 (0.0 B)** |
+| `sweep_zero_alloc_100_leg_floor_strip` | 100 legs | **1.73 µs** | 1.77 µs | 2.86 µs | **0 (0.0 B)** |
+| `sweep_zero_alloc_1000_leg_book` | 1,000 legs | **18.20 µs** | 18.65 µs | 27.58 µs | **0 (0.0 B)** |
+| `isolated_geometry_4_leg_ic` | Pre-tessellated 2D polys | **642.0 ns** | 648.8 ns | 711.0 ns | 19 (2,712 B) |
+| `isolated_venue_100_leg_floor` | 8-venue check + GCD | **1.26 µs** | 1.27 µs | 1.37 µs | 41 (5,378 B) |
+| `isolated_margin_16_leg_cob` | Reg-T + 11-pt TIMS | **818.90 µs** | 822.09 µs | 891.06 µs | 201 (11,599 B) |
+| `full_analyze_4_leg_ic` | All modules + 11 Greeks | **2.61 ms** | 2.61 ms | 2.78 ms | 481 (39,127 B) |
+| `full_analyze_multi_expiry_calendar` | Front slice + Brent/Golden | **13.30 ms** | 13.34 ms | 14.27 ms | 4,612 (241,970 B) |
+
+**1T Headless Chrome WASM (v1.1.2, incl. JS ↔ WASM JSON serialization, 31 chunks):** 2L Straddle sweep `6.00 µs` p50 / `6.25 µs` mean; 4L Iron Condor sweep `9.50 µs` p50 / `9.20 µs` mean; 16L Cboe COB sweep `25.00 µs` p50 / `25.11 µs` mean; 100L Floor sweep `128.00 µs` p50 / `129.23 µs` mean; full 4L Iron Condor report `4.13 ms` p50 / `4.13 ms` mean.
 
 ---
 

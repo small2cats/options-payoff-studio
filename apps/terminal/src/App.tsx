@@ -55,8 +55,8 @@ import {
   loadDemoChain,
 } from './wasmClient';
 
-const PAYOFF_STATE_KEY = 'small2cats.payoff.state.v1';
-const SHARED_TRADING_KEY = 'small2cats.trading.shared.v1';
+const PAYOFF_STATE_KEY = 'small2cats.payoff.state.v2';
+const SHARED_TRADING_KEY = 'small2cats.trading.shared.v2';
 
 interface PersistedPayoffState {
   updatedAt: number;
@@ -300,6 +300,7 @@ export function App() {
   const [lastChannelMsg, setLastChannelMsg] = useState<string | null>(null);
   const [broadcastFlash, setBroadcastFlash] = useState(false);
   const [policyWarning, setPolicyWarning] = useState<string | null>(null);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const feeScheduleRef = useRef<FeeSchedule>(feeSchedule);
@@ -648,7 +649,8 @@ export function App() {
   // Isolated Single-Widget Chromeless Embed Mode (?widget=<id>&embed=1)
   if (initial.embed) {
     return (
-      <div className="h-screen w-screen overflow-auto bg-[#070A12] p-2 text-slate-100">
+      <main className="h-screen w-screen overflow-auto bg-[#070A12] p-2 text-slate-100">
+        <h1 className="sr-only">Options Payoff Studio</h1>
         {activeWidget === 'payoff-chart' && (
           <div className="flex h-full flex-col rounded-lg border border-[#1C263B] bg-[#0A0F1C] p-2">
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
@@ -704,10 +706,10 @@ export function App() {
               </div>
 
               <span
-                title="Net cash flow, maximum profit, and maximum loss across the exact kink sweep"
+                title="Net cash flow, maximum profit, maximum loss, and T+0 P&L at spot"
                 className="mono text-slate-300"
               >
-                Net {formatMoney(report?.netCashFlow)} · MaxP {formatExtremum(report?.extrema?.maxProfit)} · MaxL{' '}
+                Net {formatMoney(report?.netCashFlow)} · T+0@Spot {formatMoney(report?.spotPnlNow)} · MaxP {formatExtremum(report?.extrema?.maxProfit)} · MaxL{' '}
                 {formatExtremum(report?.extrema?.maxLoss)}
               </span>
             </div>
@@ -722,6 +724,33 @@ export function App() {
                 compactEmbed={true}
                 onViewportChange={setViewport}
               />
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#151E31] px-1 pt-1.5 text-[10px] text-slate-400">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="flex items-center gap-1 text-slate-200">
+                  <span className="h-0.5 w-3 bg-slate-100" />
+                  {report?.isMultiExpiry ? 'Back Exp' : 'Expiry'}
+                </span>
+                {report?.isMultiExpiry && (
+                  <span className="flex items-center gap-1 text-sky-300">
+                    <span className="h-0.5 w-3 bg-sky-400" />
+                    Front Exp
+                  </span>
+                )}
+                <span className="flex items-center gap-1 text-cyan-300">
+                  <span className="h-0.5 w-3 bg-cyan-400" />
+                  T+0 Today
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="h-0.5 w-3 border-t border-dashed border-amber-400" />
+                  Spot ${position.spot.toFixed(position.spot % 1 === 0 ? 0 : 2)}
+                </span>
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                  Breakeven
+                </span>
+              </div>
+              <span className="mono text-slate-400">{presetName}</span>
             </div>
           </div>
         )}
@@ -775,7 +804,7 @@ export function App() {
             policy={policy}
           />
         )}
-      </div>
+      </main>
     );
   }
 
@@ -832,36 +861,58 @@ export function App() {
     <div className="min-h-screen bg-[#070A12] text-[#E2E8F0]">
       {/* Sticky Telemetry & Entitlement Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#1C263B] bg-[#0A0F1C]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href={resolvePortfolioHref()}
-              title="Return to Umer Farooq Baig main portfolio website"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0E1422] px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-cyan-300"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Portfolio
-            </a>
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto md:justify-start md:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <a
+                href={resolvePortfolioHref()}
+                title="Return to Umer Farooq Baig main portfolio website"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-[#0E1422] px-2 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/60 hover:text-cyan-300 sm:gap-1.5 sm:px-2.5"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Portfolio</span>
+              </a>
 
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
-                <Activity className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 text-sm font-bold tracking-tight text-slate-100">
-                  Options Payoff Studio
-                  <span className="mono rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-normal text-cyan-300">
-                    v1.1.1 · RUST · WASM
-                  </span>
+              <div className="flex items-center gap-2">
+                <div className="hidden h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 sm:flex">
+                  <Activity className="h-4 w-4" />
                 </div>
-                <div className="text-[11px] text-slate-400">
-                  O(K log K) Sweep-Line &middot; Multi-Expiry &middot; Cboe/BOX/CME Routing
+                <div>
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <h1 className="text-sm font-bold tracking-tight text-slate-100">
+                      Options Payoff Studio
+                    </h1>
+                    <span className="mono rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-normal text-cyan-300">
+                      v1.1.2 · RUST · WASM
+                    </span>
+                  </div>
+                  <div className="hidden text-[11px] text-slate-400 sm:block">
+                    O(K log K) Sweep-Line &middot; Multi-Expiry &middot; Cboe/BOX/CME Routing
+                  </div>
                 </div>
               </div>
             </div>
+
+            <div className="flex items-center gap-2 md:hidden">
+              <span className="mono rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-300">
+                {symbol} ${position.spot.toFixed(0)}
+              </span>
+              <button
+                type="button"
+                aria-expanded={mobileControlsOpen}
+                aria-controls="payoff-controls-drawer"
+                onClick={() => setMobileControlsOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-medium text-cyan-200"
+              >
+                {mobileControlsOpen ? 'Hide Controls' : 'Controls'}
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div
+            id="payoff-controls-drawer"
+            className={`${mobileControlsOpen ? 'flex' : 'hidden'} md:flex flex-wrap items-center gap-2 text-xs`}
+          >
             <label
               title="Select underlying market chain (ETF, Broad Index, Single-Stock, or CME Futures)"
               className="flex items-center gap-1.5 rounded border border-[#24324D] bg-[#0E1422] px-2 py-1"
@@ -1098,7 +1149,9 @@ export function App() {
           <>
             {/* Interactive Curve & Scenario Strip */}
             <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className={`${mobileControlsOpen ? 'flex' : 'hidden'} md:flex mb-3 flex-wrap items-center justify-between gap-2`}
+              >
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <label
                     title="Reference underlying spot price ($) for pre-expiry T+n valuation, Greeks, and POP"
@@ -1251,7 +1304,7 @@ export function App() {
               {/* Curve Legend */}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#151E31] pt-2 text-[11px] text-slate-400">
                 <div className="flex flex-wrap items-center gap-4">
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 text-slate-200">
                     <span className="h-0.5 w-4 bg-slate-100" />
                     {report?.isMultiExpiry ? 'Back Expiration Reference' : 'Exact Expiration'}
                   </span>
@@ -1262,8 +1315,13 @@ export function App() {
                     </span>
                   )}
                   <span className="flex items-center gap-1.5 text-cyan-300">
-                    <span className="h-0.5 w-4 bg-cyan-400" /> T+0 Today
+                    <span className="h-0.5 w-4 bg-cyan-400" /> T+0 Today ({formatMoney(report?.spotPnlNow)} at spot)
                   </span>
+                  {showHorizon && position.horizonDays > 0 && (
+                    <span className="flex items-center gap-1.5 text-emerald-300">
+                      <span className="h-0.5 w-4 border-t border-dashed border-emerald-400" /> T+{position.horizonDays.toFixed(0)}d Horizon
+                    </span>
+                  )}
                   {comparisonPos && (
                     <span className="flex items-center gap-1.5 text-purple-300">
                       <span className="h-0.5 w-4 border-t border-dashed border-purple-400" /> What-If Baseline

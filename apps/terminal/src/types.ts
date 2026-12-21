@@ -370,4 +370,6 @@ export interface WasmBenchRow {
   iterations: number;
   totalMs: number;
   nsPerSweep: number;
+  p50Ns?: number;
+  meanNs?: number;
 }

@@ -169,6 +169,23 @@ pub fn export_greeks_interop_json(position_json: &str, timestamp_utc: &str) -> R
     serde_json::to_string(&payload).map_err(js_err)
 }
 
+fn perf_now_ms() -> f64 {
+    if let Ok(perf) = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("performance")) {
+        if perf.is_object() {
+            if let Ok(now_fn) = js_sys::Reflect::get(&perf, &JsValue::from_str("now")) {
+                if let Some(f) = now_fn.dyn_ref::<js_sys::Function>() {
+                    if let Ok(val) = f.call0(&perf) {
+                        if let Some(ms) = val.as_f64() {
+                            return ms;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    js_sys::Date::now()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WasmBenchRow {
@@ -176,13 +193,16 @@ struct WasmBenchRow {
     iterations: usize,
     total_ms: f64,
     ns_per_sweep: f64,
+    p50_ns: f64,
+    mean_ns: f64,
 }
 
 /// Runs live in-browser WASM microbenchmark across 2, 4, 16, 100, and 1,000 legs.
 #[wasm_bindgen]
 pub fn run_wasm_microbenchmark(iterations_per_tier: usize) -> Result<String, JsValue> {
     let chain = demo_market_chain("SPY");
-    let iters = iterations_per_tier.clamp(20, 10_000);
+    let base_iters = iterations_per_tier.clamp(20, 10_000);
+    let chunks = 15usize;
     let mut rows = Vec::with_capacity(5);
     let mut scratch = PayoffScratch::with_capacity(1024);
 
@@ -196,19 +216,44 @@ pub fn run_wasm_microbenchmark(iterations_per_tier: usize) -> Result<String, JsV
         let mut compact = Vec::with_capacity(leg_target);
         prepare_compact_legs(&pos, &mut compact);
 
-        let t0 = js_sys::Date::now();
+        let per_chunk = match leg_target {
+            2 | 4 => base_iters.max(2_000),
+            16 => base_iters.max(1_000),
+            100 => base_iters.max(200),
+            _ => base_iters.min(200).max(50),
+        };
+
+        // Warmup
         let mut sink = 0.0_f64;
-        for _ in 0..iters {
+        for _ in 0..per_chunk.min(200) {
             let sum = evaluate_compact_with_scratch(&compact, 0.0, pos.domain_mode, &mut scratch);
             sink += sum.right_slope;
         }
-        let elapsed_ms = (js_sys::Date::now() - t0).max(0.001);
+
+        let mut samples = Vec::with_capacity(chunks);
+        let mut total_ms = 0.0_f64;
+        for _ in 0..chunks {
+            let t0 = perf_now_ms();
+            for _ in 0..per_chunk {
+                let sum = evaluate_compact_with_scratch(&compact, 0.0, pos.domain_mode, &mut scratch);
+                sink += sum.right_slope;
+            }
+            let elapsed_ms = (perf_now_ms() - t0).max(0.0001);
+            total_ms += elapsed_ms;
+            samples.push((elapsed_ms * 1_000_000.0) / (per_chunk as f64));
+        }
         let _ = std::hint::black_box(sink);
+        samples.sort_by(|a, b| a.total_cmp(b));
+        let p50_ns = samples[samples.len() / 2];
+        let mean_ns = (total_ms * 1_000_000.0) / ((per_chunk * chunks) as f64);
+
         rows.push(WasmBenchRow {
             legs: leg_target,
-            iterations: iters,
-            total_ms: elapsed_ms,
-            ns_per_sweep: (elapsed_ms * 1_000_000.0) / (iters as f64),
+            iterations: per_chunk * chunks,
+            total_ms,
+            ns_per_sweep: mean_ns,
+            p50_ns,
+            mean_ns,
         });
     }
 

@@ -266,7 +266,7 @@ fn test_what_if_roll_comparison_overlay() {
 fn test_scenario_matrix_horizon_and_vol() {
     let chain = demo_market_chain("SPY");
     let pos = compose_preset(&chain, StrategyPreset::IronCondor, None, 0).unwrap();
-    let spots = vec![570.0, 582.0, 592.0, 602.0, 615.0];
+    let spots = vec![565.0, 575.0, 585.0, 595.0, 605.0];
     let days = vec![0.0, 10.0, 20.0, 30.0];
     let mat = compute_scenario_matrix(&pos, MatrixAxisMode::HorizonDays, &spots, &days, 500.0);
     assert_eq!(mat.cells.len(), 20);
@@ -441,7 +441,7 @@ fn test_100_leg_floor_strip_matches_naive_and_routes_to_par() {
     let chain = demo_market_chain("SPY");
     let pos = compose_preset(&chain, StrategyPreset::Floor99LegVolStrip, None, 0).unwrap();
     let sw = sweep_expiration_isolated(&pos);
-    for probe in [0.0, 500.0, 580.0, 592.0, 610.0, 750.0] {
+    for probe in [0.0, 500.0, 575.0, 585.0, 605.0, 750.0] {
         let fast = evaluate_vertices_at(&sw.vertices, sw.left_slope, probe);
         let oracle = evaluate_naive_expiration(&pos, probe);
         assert!((fast - oracle).abs() < 1e-5);
@@ -478,5 +478,16 @@ fn test_deep_itm_short_put_early_exercise_alert() {
     let sw = sweep_expiration_isolated(&pos);
     let risk = compute_risk_analytics(&pos, &sw.vertices, sw.left_slope, sw.extrema, false);
     assert!(risk.alerts.iter().any(|a| a.kind == AlertKind::DeepItmPutAssignment));
+}
+
+#[test]
+fn test_spy_585_default_iron_condor_t0_zero_at_spot() {
+    let chain = demo_market_chain("SPY");
+    assert_eq!(chain.spot, 585.0);
+    let ic = compose_preset(&chain, StrategyPreset::IronCondor, None, 0).unwrap();
+    assert_eq!(ic.fill_policy, FillPolicy::Mid);
+    let rep = analyze_strategy(&ic, None, ViewportRect::default(), &EntitlementPolicy::floor_institutional()).unwrap();
+    let t0_pnl = rep.spot_pnl_now.expect("spot_pnl_now present");
+    assert!(t0_pnl.abs() < 0.01, "Expected T+0 P&L ~ $0 at spot $585, got {t0_pnl}");
 }
 

@@ -250,7 +250,7 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
         ),
         _ => (
             "SPY",
-            592.0,
+            585.0,
             100.0,
             ExerciseStyle::American,
             UnderlyingClass::EquityOrEtf,
@@ -259,13 +259,70 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
             0.0125,
             0.045,
             0.155,
-            2.0,
-            55,
+            2.5,
+            45,
             vec![DiscreteDividend {
                 time_years: 14.0 / 365.0,
                 amount: 1.75,
             }],
         ),
+    };
+
+    let rate_curve = vec![
+        RatePoint {
+            tenor_years: 30.0 / 365.0,
+            rate: r - 0.001,
+        },
+        RatePoint {
+            tenor_years: 90.0 / 365.0,
+            rate: r,
+        },
+        RatePoint {
+            tenor_years: 1.0,
+            rate: r + 0.002,
+        },
+    ];
+
+    let interp_rate = |tau: f64| -> f64 {
+        if tau <= rate_curve[0].tenor_years {
+            return rate_curve[0].rate;
+        }
+        for w in rate_curve.windows(2) {
+            if tau <= w[1].tenor_years {
+                let span = (w[1].tenor_years - w[0].tenor_years).max(1e-9);
+                let frac = (tau - w[0].tenor_years) / span;
+                return w[0].rate + frac * (w[1].rate - w[0].rate);
+            }
+        }
+        rate_curve[rate_curve.len() - 1].rate
+    };
+
+    let polish_iv = |target_mid: f64, k: f64, tau: f64, r_tau: f64, right: OptionRight, init_iv: f64| -> f64 {
+        let intrinsic = match right {
+            OptionRight::Call => (spot - k).max(0.0),
+            OptionRight::Put => (k - spot).max(0.0),
+        };
+        if target_mid <= intrinsic + 1e-4 {
+            return init_iv;
+        }
+        let mut sig = init_iv;
+        for _ in 0..8 {
+            let p = option_theoretical_price(spot, k, tau, r_tau, q, sig, right, style, &divs, 0.0);
+            let err = p - target_mid;
+            if err.abs() < 1e-8 {
+                break;
+            }
+            let dv = 1e-4;
+            let p_hi = option_theoretical_price(spot, k, tau, r_tau, q, (sig + dv).min(1.80), right, style, &divs, 0.0);
+            let p_lo = option_theoretical_price(spot, k, tau, r_tau, q, (sig - dv).max(0.06), right, style, &divs, 0.0);
+            let vega = (p_hi - p_lo) / (((sig + dv).min(1.80) - (sig - dv).max(0.06)).max(1e-9));
+            if vega < 1e-4 || !vega.is_finite() {
+                break;
+            }
+            let step = (err / vega).clamp(-0.08, 0.08);
+            sig = (sig - step).clamp(0.06, 1.80);
+        }
+        sig
     };
 
     let dtes: [(&str, &str, f64); 3] = [
@@ -278,6 +335,7 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
     let expiries = dtes
         .iter()
         .map(|&(label, iso, tau)| {
+            let r_tau = interp_rate(tau);
             let mut rows = Vec::new();
             for offset in -(half_count as isize)..=(half_count as isize) {
                 let k = atm_rounded + (offset as f64) * step;
@@ -290,11 +348,11 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
                     * (1.0 + 0.03 * (tau * 12.0 - 1.0).max(0.0)))
                     .clamp(0.06, 1.80);
 
-                let call_mid = option_theoretical_price(
+                let call_raw = option_theoretical_price(
                     spot,
                     k,
                     tau,
-                    r,
+                    r_tau,
                     q,
                     iv,
                     OptionRight::Call,
@@ -302,11 +360,11 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
                     &divs,
                     0.0,
                 );
-                let put_mid = option_theoretical_price(
+                let put_raw = option_theoretical_price(
                     spot,
                     k,
                     tau,
-                    r,
+                    r_tau,
                     q,
                     iv,
                     OptionRight::Put,
@@ -322,17 +380,27 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
                 } else {
                     0.02
                 };
-                let spread = (tick * 2.0).max(call_mid * 0.015).min(tick * 8.0);
-                let p_spread = (tick * 2.0).max(put_mid * 0.015).min(tick * 8.0);
+                let call_mid = round_cent(call_raw).max(0.02);
+                let put_mid = round_cent(put_raw).max(0.02);
+                let c_half = round_cent(((tick * 2.0).max(call_mid * 0.015).min(tick * 8.0)) * 0.5).max(0.01);
+                let p_half = round_cent(((tick * 2.0).max(put_mid * 0.015).min(tick * 8.0)) * 0.5).max(0.01);
+
+                let call_bid = round_cent((call_mid - c_half).max(0.01));
+                let call_ask = round_cent(2.0 * call_mid - call_bid);
+                let put_bid = round_cent((put_mid - p_half).max(0.01));
+                let put_ask = round_cent(2.0 * put_mid - put_bid);
+
+                let call_iv = polish_iv(0.5 * (call_bid + call_ask), k, tau, r_tau, OptionRight::Call, iv);
+                let put_iv = polish_iv(0.5 * (put_bid + put_ask), k, tau, r_tau, OptionRight::Put, iv);
 
                 rows.push(ChainRow {
                     strike: (k * 100.0).round() / 100.0,
-                    call_bid: round_cent((call_mid - 0.5 * spread).max(0.01)),
-                    call_ask: round_cent((call_mid + 0.5 * spread).max(0.02)),
-                    call_iv: iv,
-                    put_bid: round_cent((put_mid - 0.5 * p_spread).max(0.01)),
-                    put_ask: round_cent((put_mid + 0.5 * p_spread).max(0.02)),
-                    put_iv: iv,
+                    call_bid,
+                    call_ask,
+                    call_iv,
+                    put_bid,
+                    put_ask,
+                    put_iv,
                 });
             }
             ChainExpirySlice {
@@ -353,20 +421,7 @@ pub fn demo_market_chain(symbol: &str) -> MarketChainSnapshot {
         domain_mode: domain,
         is_future_underlying: is_fut,
         dividend_yield: q,
-        rate_curve: vec![
-            RatePoint {
-                tenor_years: 30.0 / 365.0,
-                rate: r - 0.001,
-            },
-            RatePoint {
-                tenor_years: 90.0 / 365.0,
-                rate: r,
-            },
-            RatePoint {
-                tenor_years: 1.0,
-                rate: r + 0.002,
-            },
-        ],
+        rate_curve,
         discrete_dividends: divs,
         historical_volatility: hv,
         expiries,
@@ -409,10 +464,7 @@ fn make_leg(
         OptionRight::Call => (row.call_bid, row.call_ask, row.call_iv),
         OptionRight::Put => (row.put_bid, row.put_ask, row.put_iv),
     };
-    let entry_price = match side {
-        Side::Long => ask,
-        Side::Short => bid,
-    };
+    let entry_price = 0.5 * (bid + ask);
     let r_code = match right {
         OptionRight::Call => "C",
         OptionRight::Put => "P",
@@ -700,11 +752,7 @@ pub fn compose_preset(
         package_quantity: 1,
         option_legs: opt_legs,
         underlying_legs: und_legs,
-        fill_policy: if preset == StrategyPreset::BoxSpread {
-            FillPolicy::Mid
-        } else {
-            FillPolicy::NaturalBidAsk
-        },
+        fill_policy: FillPolicy::Mid,
         fees: Default::default(),
         domain_mode: chain.domain_mode,
         underlying_class: chain.underlying_class,

@@ -58,9 +58,10 @@ export function formatDurationNs(ns: number): string {
 
 export function formatMoney(v: number | null | undefined, digits?: number): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '--';
-  const resolvedDigits = digits ?? (Math.abs(v - Math.round(v)) >= 0.005 ? 2 : 0);
-  const sign = v < 0 ? '-' : '';
-  return `${sign}$${Math.abs(v).toLocaleString('en-US', {
+  const clean = Math.abs(v) < 0.005 ? 0 : v;
+  const resolvedDigits = digits ?? (Math.abs(clean - Math.round(clean)) >= 0.005 ? 2 : 0);
+  const sign = clean < 0 ? '-' : '';
+  return `${sign}$${Math.abs(clean).toLocaleString('en-US', {
     minimumFractionDigits: resolvedDigits,
     maximumFractionDigits: resolvedDigits,
   })}`;
@@ -394,9 +395,9 @@ export const PayoffBlotterWidget: React.FC<{
     <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+          <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
             Multi-Leg Strategy Builder &amp; Blotter
-          </h3>
+          </h2>
           <span
             title="Current leg count vs maximum legs permitted by active OMS seat entitlement"
             className="mono rounded border border-[#24324D] bg-[#070A12] px-2 py-0.5 text-[11px] text-cyan-300"
@@ -608,16 +609,19 @@ export const PayoffBlotterWidget: React.FC<{
               <th className="px-2.5 py-2" title="Option best Ask quote ($)">Ask</th>
               <th className="px-2.5 py-2" title="Days to expiration">DTE</th>
               <th className="px-2.5 py-2" title="Leg annualized Implied Volatility (%) for T+n valuation">IV %</th>
-              <th className="px-2.5 py-2" title="Remove leg"></th>
+              <th className="px-2.5 py-2" title="Remove leg">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#151E31]">
             {position.optionLegs.map((leg, idx) => (
               <tr key={`opt-${idx}`} className="hover:bg-[#131B2E]/60">
-                <td className="mono px-2.5 py-1.5 text-slate-500">{idx + 1}</td>
+                <td className="mono px-2.5 py-1.5 text-slate-400">{idx + 1}</td>
                 <td className="px-2.5 py-1.5 text-cyan-300">Opt</td>
                 <td className="px-2.5 py-1.5">
                   <select
+                    aria-label={`Option leg ${idx + 1} side`}
                     value={leg.side}
                     onChange={(e) => {
                       const next = [...position.optionLegs];
@@ -639,6 +643,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <select
+                    aria-label={`Option leg ${idx + 1} right`}
                     value={leg.right}
                     onChange={(e) => {
                       const next = [...position.optionLegs];
@@ -653,6 +658,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} strike price`}
                     type="number"
                     step="0.5"
                     value={leg.strike}
@@ -666,6 +672,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} contract ratio`}
                     type="number"
                     min={1}
                     value={leg.ratio}
@@ -679,6 +686,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} contract multiplier`}
                     type="number"
                     min={1}
                     value={leg.multiplier}
@@ -692,6 +700,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} bid price`}
                     type="number"
                     step="0.05"
                     value={leg.bid}
@@ -710,6 +719,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} ask price`}
                     type="number"
                     step="0.05"
                     value={leg.ask}
@@ -728,6 +738,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} days to expiration`}
                     type="number"
                     min={0}
                     step={1}
@@ -747,6 +758,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Option leg ${idx + 1} implied volatility percent`}
                     type="number"
                     min={1}
                     step={0.5}
@@ -764,13 +776,15 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5 text-right">
                   <button
+                    type="button"
+                    aria-label={`Remove option leg ${idx + 1}`}
                     onClick={() =>
                       onChangePosition({
                         ...position,
                         optionLegs: position.optionLegs.filter((_, i) => i !== idx),
                       })
                     }
-                    className="text-slate-500 hover:text-rose-400"
+                    className="text-slate-400 hover:text-rose-400"
                     title="Remove leg"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -781,12 +795,13 @@ export const PayoffBlotterWidget: React.FC<{
 
             {position.underlyingLegs.map((und, idx) => (
               <tr key={`und-${idx}`} className="bg-[#0B1221] hover:bg-[#131B2E]/60">
-                <td className="mono px-2.5 py-1.5 text-slate-500">
+                <td className="mono px-2.5 py-1.5 text-slate-400">
                   {position.optionLegs.length + idx + 1}
                 </td>
                 <td className="px-2.5 py-1.5 text-amber-300">{und.kind}</td>
                 <td className="px-2.5 py-1.5">
                   <select
+                    aria-label={`Underlying leg ${idx + 1} side`}
                     value={und.side}
                     onChange={(e) => {
                       const next = [...position.underlyingLegs];
@@ -804,6 +819,7 @@ export const PayoffBlotterWidget: React.FC<{
                 <td className="mono px-2.5 py-1.5 text-slate-400">Spot</td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Underlying leg ${idx + 1} entry price`}
                     type="number"
                     step="0.25"
                     value={und.entryPrice}
@@ -817,6 +833,7 @@ export const PayoffBlotterWidget: React.FC<{
                 </td>
                 <td className="px-2.5 py-1.5">
                   <input
+                    aria-label={`Underlying leg ${idx + 1} units`}
                     type="number"
                     min={1}
                     value={und.units}
@@ -829,19 +846,21 @@ export const PayoffBlotterWidget: React.FC<{
                   />
                 </td>
                 <td className="mono px-2.5 py-1.5 text-slate-400">{und.multiplier}</td>
-                <td className="px-2.5 py-1.5 text-slate-600">--</td>
-                <td className="px-2.5 py-1.5 text-slate-600">--</td>
-                <td className="px-2.5 py-1.5 text-slate-600">Perp</td>
-                <td className="px-2.5 py-1.5 text-slate-600">--</td>
+                <td className="px-2.5 py-1.5 text-slate-400">--</td>
+                <td className="px-2.5 py-1.5 text-slate-400">--</td>
+                <td className="px-2.5 py-1.5 text-slate-400">Perp</td>
+                <td className="px-2.5 py-1.5 text-slate-400">--</td>
                 <td className="px-2.5 py-1.5 text-right">
                   <button
+                    type="button"
+                    aria-label={`Remove underlying leg ${idx + 1}`}
                     onClick={() =>
                       onChangePosition({
                         ...position,
                         underlyingLegs: position.underlyingLegs.filter((_, i) => i !== idx),
                       })
                     }
-                    className="text-slate-500 hover:text-rose-400"
+                    className="text-slate-400 hover:text-rose-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -868,9 +887,9 @@ export const MarginAndAlertsWidget: React.FC<{
       <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+            <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
               Collateral, Reg-T &amp; TIMS Portfolio Margin
-            </h3>
+            </h2>
             <p className="text-[11px] text-slate-400">
               {margin ? margin.regTClassification : 'Margin module locked'}
             </p>
@@ -918,10 +937,10 @@ export const MarginAndAlertsWidget: React.FC<{
 
       {alerts.length > 0 && (
         <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
+          <h2 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
             <ShieldAlert className="h-4 w-4 text-amber-400" />
             Desk Pin, Early-Assignment &amp; Structural Alerts ({alerts.length})
-          </h3>
+          </h2>
           <div className="space-y-2">
             {alerts.map((a, idx) => (
               <div
@@ -967,9 +986,9 @@ export const VenueRoutingWidget: React.FC<{
       <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+            <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
               Exchange Multi-Leg Routing &amp; Ratio Validator
-            </h3>
+            </h2>
             <p className="mt-0.5 text-xs text-cyan-300">{venueReport.recommendedRoute}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1034,9 +1053,9 @@ export const VenueRoutingWidget: React.FC<{
 
       {venueReport.boxFinancing && (
         <div className="rounded-xl border border-cyan-500/30 bg-[#0E1422] p-4">
-          <h4 className="mb-2 text-xs font-semibold tracking-wider text-cyan-300 uppercase">
+          <h3 className="mb-2 text-xs font-semibold tracking-wider text-cyan-300 uppercase">
             Box Spread Synthetic Treasury Financing Analyzer
-          </h4>
+          </h3>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <MetricMini
               label="Direction"
@@ -1118,9 +1137,9 @@ export const ScenarioMatrixWidget: React.FC<{
   return (
     <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+        <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
           Spot &times; {axisMode === 'horizonDays' ? 'Horizon (Days Elapsed)' : 'Implied Vol Shift'} Matrix
-        </h3>
+        </h2>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label
             title="Select horizontal stress dimension: Time Decay (T+k days) or Implied Volatility Shock"
@@ -1440,9 +1459,9 @@ export const OmsEmbedDemoView: React.FC<{
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+            <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
               OMS Seat RBAC Capability Sandbox
-            </h3>
+            </h2>
             <span className="mono text-[11px] text-cyan-300">
               Mask: 0x{policy.payoffMask.toString(16).toUpperCase()} · Max {policy.maxLegs}L
             </span>
@@ -1470,10 +1489,10 @@ export const OmsEmbedDemoView: React.FC<{
 
         <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
+            <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
               <Code2 className="h-4 w-4 text-cyan-400" />
               À La Carte Single-Widget &amp; FFI Integrator
-            </h3>
+            </h2>
             <div className="flex gap-1 text-[11px]">
               {(['web', 'c', 'csharp'] as const).map((t) => (
                 <button
@@ -1494,6 +1513,7 @@ export const OmsEmbedDemoView: React.FC<{
           <div className="mb-2.5 flex flex-wrap items-center gap-2 text-xs">
             <span className="text-slate-400">Isolated Widget:</span>
             <select
+              aria-label="Isolated widget preview"
               value={selectedWidget}
               onChange={(e) => setSelectedWidget(e.target.value as typeof selectedWidget)}
               className="mono rounded border border-[#24324D] bg-[#070A12] px-2 py-1 text-cyan-300"
@@ -1613,10 +1633,10 @@ export const InteropBridgeView: React.FC<{
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
                 <Activity className="h-4 w-4 text-cyan-400" />
                 Tandem Bridge with Options Greeks Engine (:8787)
-              </h3>
+              </h2>
               <span className="mono rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
                 BroadcastChannel: small2cats.trading.v1
               </span>
@@ -1653,6 +1673,7 @@ export const InteropBridgeView: React.FC<{
 
             <div className="mb-3 flex items-center gap-2 text-xs">
               <input
+                aria-label="Options Greeks Engine server URL"
                 value={greeksServerUrl}
                 onChange={(e) => setGreeksServerUrl(e.target.value)}
                 className="mono flex-1 rounded border border-[#24324D] bg-[#070A12] px-2.5 py-1 text-slate-200"
@@ -1672,6 +1693,7 @@ export const InteropBridgeView: React.FC<{
             )}
 
             <textarea
+              aria-label="Payoff Studio interop JSON payload"
               value={interopText}
               onChange={(e) => setInteropText(e.target.value)}
               rows={9}
@@ -1682,10 +1704,10 @@ export const InteropBridgeView: React.FC<{
 
           <div className="rounded-xl border border-[#1C263B] bg-[#0E1422] p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
                 <Cpu className="h-4 w-4 text-emerald-400" />
                 In-Browser WASM Sweep-Line Scaling (2 &ndash; 1,000 Legs)
-              </h3>
+              </h2>
               <button
                 onClick={() => setBenchRows(runWasmMicrobenchmark(500))}
                 className="rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
@@ -1704,7 +1726,8 @@ export const InteropBridgeView: React.FC<{
                       <th className="px-3 py-1.5">Leg Count</th>
                       <th className="px-3 py-1.5">Iterations</th>
                       <th className="px-3 py-1.5">Total Time</th>
-                      <th className="px-3 py-1.5">Latency / Sweep</th>
+                      <th className="px-3 py-1.5">p50 / Sweep</th>
+                      <th className="px-3 py-1.5">Mean / Sweep</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#151E31]">
@@ -1713,8 +1736,11 @@ export const InteropBridgeView: React.FC<{
                         <td className="mono px-3 py-1.5 text-slate-200">{r.legs} legs</td>
                         <td className="mono px-3 py-1.5 text-slate-400">{r.iterations}</td>
                         <td className="mono px-3 py-1.5 text-slate-300">{r.totalMs.toFixed(2)} ms</td>
+                        <td className="mono px-3 py-1.5 font-semibold text-emerald-300">
+                          {formatDurationNs(r.p50Ns ?? r.nsPerSweep)}
+                        </td>
                         <td className="mono px-3 py-1.5 font-semibold text-cyan-300">
-                          {formatDurationNs(r.nsPerSweep)}
+                          {formatDurationNs(r.meanNs ?? r.nsPerSweep)}
                         </td>
                       </tr>
                     ))}

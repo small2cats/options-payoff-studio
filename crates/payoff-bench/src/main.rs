@@ -9,6 +9,7 @@ use serde::Serialize;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fs;
 use std::hint::black_box;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -218,7 +219,8 @@ fn main() {
         version: env!("CARGO_PKG_VERSION"),
         benchmarks: rows,
     };
+    let out_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../BENCHMARK_RESULTS.json");
     let json = serde_json::to_string_pretty(&report).unwrap();
-    fs::write("BENCHMARK_RESULTS.json", json).unwrap();
-    println!("Wrote BENCHMARK_RESULTS.json");
+    fs::write(&out_path, format!("{json}\n")).unwrap();
+    println!("Wrote {}", out_path.display());
 }
